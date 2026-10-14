@@ -1,8 +1,11 @@
 using System.IO;
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.SpatialTracking;
+using Unity.XR.CoreUtils;
 using UnityEngine.SceneManagement;
 
 public static class ScienceLabSceneBuilder
@@ -57,7 +60,13 @@ public static class ScienceLabSceneBuilder
 
         EditorSceneManager.MarkSceneDirty(scene);
         AssetDatabase.SaveAssets();
-        EditorSceneManager.SaveScene(scene, ScenePath);
+        if (!EditorSceneManager.SaveScene(scene, ScenePath))
+        {
+            Debug.LogError("Could not save the Science Lab scene.");
+            return;
+        }
+
+        AddSceneToBuildSettings(ScenePath);
         Selection.activeGameObject = room;
         EditorUtility.DisplayDialog(
             "理科室を作成しました",
@@ -403,9 +412,28 @@ public static class ScienceLabSceneBuilder
             return;
         }
 
-        sceneCamera.transform.position = new Vector3(-7.4f, 1.75f, -8f);
-        sceneCamera.transform.LookAt(new Vector3(0f, 1.45f, 0f));
+        GameObject xrOriginObject = new GameObject("XR Origin");
+        xrOriginObject.transform.position = new Vector3(-7.4f, 0f, -8f);
+        xrOriginObject.transform.rotation = Quaternion.LookRotation(new Vector3(7.4f, 0f, 8f));
+
+        GameObject cameraOffset = new GameObject("Camera Offset");
+        cameraOffset.transform.SetParent(xrOriginObject.transform, false);
+        sceneCamera.transform.SetParent(cameraOffset.transform, false);
+        sceneCamera.transform.localPosition = Vector3.zero;
+        sceneCamera.transform.localRotation = Quaternion.identity;
         sceneCamera.fieldOfView = 72f;
+
+        XROrigin xrOrigin = xrOriginObject.AddComponent<XROrigin>();
+        xrOrigin.Camera = sceneCamera;
+        xrOrigin.CameraFloorOffsetObject = cameraOffset;
+        xrOrigin.RequestedTrackingOriginMode = XROrigin.TrackingOriginMode.Floor;
+
+        TrackedPoseDriver poseDriver = sceneCamera.gameObject.AddComponent<TrackedPoseDriver>();
+        poseDriver.SetPoseSource(
+            TrackedPoseDriver.DeviceType.GenericXRDevice,
+            TrackedPoseDriver.TrackedPose.Center);
+        poseDriver.trackingType = TrackedPoseDriver.TrackingType.RotationAndPosition;
+        poseDriver.updateType = TrackedPoseDriver.UpdateType.UpdateAndBeforeRender;
 
         Light[] sceneLights = Object.FindObjectsOfType<Light>();
         if (sceneLights.Length > 0)
@@ -413,6 +441,33 @@ public static class ScienceLabSceneBuilder
             sceneLights[0].transform.rotation = Quaternion.Euler(50f, -30f, 0f);
             sceneLights[0].intensity = 1.15f;
         }
+    }
+
+    private static void AddSceneToBuildSettings(string scenePath)
+    {
+        EditorBuildSettingsScene[] existingScenes = EditorBuildSettings.scenes;
+        List<EditorBuildSettingsScene> buildScenes = new List<EditorBuildSettingsScene>();
+        bool sceneWasRegistered = false;
+
+        foreach (EditorBuildSettingsScene existingScene in existingScenes)
+        {
+            if (existingScene.path == scenePath)
+            {
+                buildScenes.Add(new EditorBuildSettingsScene(scenePath, true));
+                sceneWasRegistered = true;
+            }
+            else
+            {
+                buildScenes.Add(existingScene);
+            }
+        }
+
+        if (!sceneWasRegistered)
+        {
+            buildScenes.Add(new EditorBuildSettingsScene(scenePath, true));
+        }
+
+        EditorBuildSettings.scenes = buildScenes.ToArray();
     }
 
     private static GameObject CreateBox(
