@@ -1,0 +1,44 @@
+# Meta Quest 2 (Android / OpenXR)
+
+This project targets Unity 2021.3.21f1. The XR Plug-in Management and OpenXR
+packages are pinned in `Packages/manifest.json`. Android is configured for
+ARM64, IL2CPP, and Android API 29 or later.
+
+## Unity Editor setup
+
+1. Open the project in Unity 2021.3.21f1 and wait for Package Manager to finish
+   resolving packages.
+2. Install Android Build Support, Android SDK & NDK Tools, and OpenJDK from
+   Unity Hub if they are not already installed.
+3. In **Edit > Project Settings > Player > Other Settings**, set **Active
+   Input Handling** to **Both**, then restart the editor if Unity prompts you.
+   This preserves existing mouse input while enabling the Input System used by
+   XR controller interactions.
+4. In **Edit > Project Settings > XR Plug-in Management**, select the Android
+   tab and enable **OpenXR**.
+5. In the Android OpenXR settings, find **Interaction Profiles** and add the
+   **Oculus Touch Controller Profile**. In the OpenXR feature list, enable
+   **Meta Quest Support** and make sure **Quest 2** is selected in its target
+   device list. Disable Quest and Quest Pro there only if this build should be
+   restricted to Quest 2. Do not enable the deprecated **Oculus Quest Support**
+   feature.
+6. In **File > Build Settings**, select **Android** and choose **Switch
+   Platform**.
+7. Generate the room with **Tools > Research Project > Create Science Lab
+   Scene**. This creates `Assets/Scenes/ScienceLab.unity` with a floor-tracked
+   XR Origin and adds the scene to Build Settings.
+8. Enable Developer Mode and USB debugging on the Quest 2, connect it to the
+   computer, accept the USB debugging prompt in the headset, and use **Build
+   And Run** to install and launch the APK.
+
+If the controller profile is not listed, first check **Window > Package
+Management > Package Manager > In Project** for **XR Plug-in Management** and
+**OpenXR Plugin**, and resolve any package errors in the Console. This project's
+`packages-lock.json` is updated by Unity Package Manager after it successfully
+resolves `Packages/manifest.json`; the profile cannot appear until OpenXR is
+installed and the editor has refreshed its settings.
+
+The Android application ID is `com.researchproject.sciencelab`; change it to a
+unique ID before publishing. The existing door and window click handlers are
+mouse-based, so controller ray interaction will need to be added before those
+controls can be operated with Quest controllers.
