@@ -7,10 +7,12 @@ using UnityEngine.Rendering;
 using UnityEngine.SpatialTracking;
 using Unity.XR.CoreUtils;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 public static class ScienceLabSceneBuilder
 {
     private const string ScenePath = "Assets/Scenes/ScienceLab.unity";
+    private const string TitleScenePath = "Assets/Scenes/Title.unity";
     private const string MaterialFolder = "Assets/Materials/ScienceLab";
     private const float RoomWidth = 12f;
     private const float RoomDepth = 9f;
@@ -29,13 +31,15 @@ public static class ScienceLabSceneBuilder
     private static Material avatarTrouserMaterial;
     private static Material avatarGloveMaterial;
     private static Material avatarControllerMaterial;
+    private static Material titleBoardMaterial;
+    private static Material titleButtonMaterial;
 
     [MenuItem("Tools/Research Project/Create Science Lab Scene")]
     private static void CreateScienceLabScene()
     {
-        if (File.Exists(ScenePath) && !EditorUtility.DisplayDialog(
+        if ((File.Exists(ScenePath) || File.Exists(TitleScenePath)) && !EditorUtility.DisplayDialog(
                 "理科室シーンの再生成",
-                "既存のScienceLabシーンを上書きします。続行しますか？",
+            "既存の理科室シーンとタイトル画面を再生成します。続行しますか？",
                 "上書き",
                 "キャンセル"))
         {
@@ -60,7 +64,10 @@ public static class ScienceLabSceneBuilder
         BuildSideWalls(room.transform);
         BuildFrontWall(room.transform);
         BuildBackWall(room.transform);
-        PositionSceneCamera();
+        PositionSceneCamera(
+            new Vector3(0f, 0f, -2.8f),
+            Vector3.forward,
+            true);
 
         EditorSceneManager.MarkSceneDirty(scene);
         AssetDatabase.SaveAssets();
@@ -71,10 +78,10 @@ public static class ScienceLabSceneBuilder
         }
 
         AddSceneToBuildSettings(ScenePath);
-        Selection.activeGameObject = room;
+        CreateTitleScene();
         EditorUtility.DisplayDialog(
             "理科室を作成しました",
-            "左スティックで移動、右スティックで旋回、コントローラーのトリガーでドアや窓を操作できます。",
+            "タイトル画面を起動シーンに設定しました。STARTから入り、左スティックで移動できます。",
             "OK");
     }
 
@@ -104,6 +111,10 @@ public static class ScienceLabSceneBuilder
             "LabAvatarGloves", new Color32(189, 115, 73, 255));
         avatarControllerMaterial = GetOrCreateMaterial(
             "LabAvatarController", new Color32(49, 57, 59, 255));
+        titleBoardMaterial = GetOrCreateMaterial(
+            "LabTitleBoard", new Color32(49, 76, 73, 255));
+        titleButtonMaterial = GetOrCreateMaterial(
+            "LabTitleButton", new Color32(184, 115, 69, 255));
     }
 
     private static void BuildFloor(Transform room)
@@ -416,7 +427,10 @@ public static class ScienceLabSceneBuilder
             false);
     }
 
-    private static void PositionSceneCamera()
+    private static void PositionSceneCamera(
+        Vector3 originPosition,
+        Vector3 forwardDirection,
+        bool buildPlayerCharacter)
     {
         Camera sceneCamera = Camera.main;
         if (sceneCamera == null)
@@ -425,8 +439,8 @@ public static class ScienceLabSceneBuilder
         }
 
         GameObject xrOriginObject = new GameObject("XR Origin");
-        xrOriginObject.transform.position = new Vector3(-7.4f, 0f, -8f);
-        xrOriginObject.transform.rotation = Quaternion.LookRotation(new Vector3(7.4f, 0f, 8f));
+    xrOriginObject.transform.position = originPosition;
+    xrOriginObject.transform.rotation = Quaternion.LookRotation(forwardDirection);
 
         GameObject cameraOffset = new GameObject("Camera Offset");
         cameraOffset.transform.SetParent(xrOriginObject.transform, false);
@@ -447,7 +461,10 @@ public static class ScienceLabSceneBuilder
         poseDriver.trackingType = TrackedPoseDriver.TrackingType.RotationAndPosition;
         poseDriver.updateType = TrackedPoseDriver.UpdateType.UpdateAndBeforeRender;
 
-        BuildPlayerCharacter(xrOriginObject.transform, sceneCamera);
+        if (buildPlayerCharacter)
+        {
+            BuildPlayerCharacter(xrOriginObject.transform, sceneCamera);
+        }
 
         Light[] sceneLights = Object.FindObjectsOfType<Light>();
         if (sceneLights.Length > 0)
@@ -455,6 +472,112 @@ public static class ScienceLabSceneBuilder
             sceneLights[0].transform.rotation = Quaternion.Euler(50f, -30f, 0f);
             sceneLights[0].intensity = 1.15f;
         }
+    }
+
+    private static void CreateTitleScene()
+    {
+        Scene titleScene = EditorSceneManager.NewScene(
+            NewSceneSetup.DefaultGameObjects,
+            NewSceneMode.Single);
+        PositionSceneCamera(Vector3.zero, Vector3.forward, false);
+        GameObject titleScreen = BuildTitleScreen();
+
+        EditorSceneManager.MarkSceneDirty(titleScene);
+        AssetDatabase.SaveAssets();
+        if (!EditorSceneManager.SaveScene(titleScene, TitleScenePath))
+        {
+            Debug.LogError("Could not save the Title scene.");
+            return;
+        }
+
+        AddSceneToBuildSettings(TitleScenePath, true);
+        Selection.activeGameObject = titleScreen;
+    }
+
+    private static GameObject BuildTitleScreen()
+    {
+        GameObject titleScreen = new GameObject("Title Screen");
+        CreateBox(
+            "Title board",
+            titleScreen.transform,
+            new Vector3(0f, 1.65f, 2.45f),
+            new Vector3(2.4f, 1.5f, 0.12f),
+            titleBoardMaterial,
+            false);
+
+        GameObject canvasObject = new GameObject(
+            "Title Canvas",
+            typeof(RectTransform),
+            typeof(Canvas),
+            typeof(CanvasScaler));
+        RectTransform canvasTransform = canvasObject.GetComponent<RectTransform>();
+        canvasTransform.SetParent(titleScreen.transform, false);
+        canvasTransform.localPosition = new Vector3(0f, 1.65f, 2.15f);
+        canvasTransform.localScale = Vector3.one * 0.0015f;
+        canvasTransform.sizeDelta = new Vector2(1600f, 1000f);
+
+        Canvas canvas = canvasObject.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.WorldSpace;
+        canvas.worldCamera = Camera.main;
+        canvasObject.AddComponent<GraphicRaycaster>();
+
+        CreateTitleLabel(
+            canvasTransform, "SCIENCE LAB", new Vector2(0f, 250f),
+            new Vector2(1450f, 180f), 112, FontStyle.Bold, Color.white);
+        CreateTitleLabel(
+            canvasTransform, "VIRTUAL CHEMISTRY CLASSROOM", new Vector2(0f, 95f),
+            new Vector2(1450f, 100f), 44, FontStyle.Normal, new Color32(185, 214, 203, 255));
+        CreateTitleLabel(
+            canvasTransform, "START", new Vector2(0f, -175f),
+            new Vector2(620f, 150f), 68, FontStyle.Bold, Color.white);
+        CreateTitleLabel(
+            canvasTransform, "LEFT STICK: MOVE    RIGHT STICK: TURN", new Vector2(0f, -365f),
+            new Vector2(1450f, 80f), 30, FontStyle.Normal, new Color32(226, 232, 221, 255));
+        CreateTitleLabel(
+            canvasTransform, "AIM AT START AND PRESS A TRIGGER", new Vector2(0f, -435f),
+            new Vector2(1450f, 70f), 26, FontStyle.Normal, new Color32(226, 232, 221, 255));
+
+        GameObject startButton = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        startButton.name = "Start Button";
+        startButton.transform.SetParent(titleScreen.transform, false);
+        startButton.transform.localPosition = new Vector3(0f, 1.3875f, 2.29f);
+        startButton.transform.localScale = new Vector3(0.98f, 0.25f, 0.1f);
+        startButton.GetComponent<MeshRenderer>().sharedMaterial = titleButtonMaterial;
+        startButton.AddComponent<QuestTitleStartButton>();
+        return titleScreen;
+    }
+
+    private static void CreateTitleLabel(
+        Transform canvas,
+        string labelText,
+        Vector2 anchoredPosition,
+        Vector2 size,
+        int fontSize,
+        FontStyle fontStyle,
+        Color color)
+    {
+        GameObject labelObject = new GameObject(
+            labelText,
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(Text));
+        RectTransform labelTransform = labelObject.GetComponent<RectTransform>();
+        labelTransform.SetParent(canvas, false);
+        labelTransform.anchorMin = new Vector2(0.5f, 0.5f);
+        labelTransform.anchorMax = new Vector2(0.5f, 0.5f);
+        labelTransform.anchoredPosition = anchoredPosition;
+        labelTransform.sizeDelta = size;
+
+        Text label = labelObject.GetComponent<Text>();
+        label.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        label.text = labelText;
+        label.fontSize = fontSize;
+        label.fontStyle = fontStyle;
+        label.alignment = TextAnchor.MiddleCenter;
+        label.color = color;
+        label.horizontalOverflow = HorizontalWrapMode.Overflow;
+        label.verticalOverflow = VerticalWrapMode.Overflow;
+        label.raycastTarget = false;
     }
 
     private static void BuildPlayerCharacter(Transform xrOrigin, Camera sceneCamera)
@@ -549,28 +672,27 @@ public static class ScienceLabSceneBuilder
         return hand.transform;
     }
 
-    private static void AddSceneToBuildSettings(string scenePath)
+    private static void AddSceneToBuildSettings(string scenePath, bool addFirst = false)
     {
         EditorBuildSettingsScene[] existingScenes = EditorBuildSettings.scenes;
         List<EditorBuildSettingsScene> buildScenes = new List<EditorBuildSettingsScene>();
-        bool sceneWasRegistered = false;
 
         foreach (EditorBuildSettingsScene existingScene in existingScenes)
         {
-            if (existingScene.path == scenePath)
-            {
-                buildScenes.Add(new EditorBuildSettingsScene(scenePath, true));
-                sceneWasRegistered = true;
-            }
-            else
+            if (existingScene.path != scenePath)
             {
                 buildScenes.Add(existingScene);
             }
         }
 
-        if (!sceneWasRegistered)
+        EditorBuildSettingsScene sceneToAdd = new EditorBuildSettingsScene(scenePath, true);
+        if (addFirst)
         {
-            buildScenes.Add(new EditorBuildSettingsScene(scenePath, true));
+            buildScenes.Insert(0, sceneToAdd);
+        }
+        else
+        {
+            buildScenes.Add(sceneToAdd);
         }
 
         EditorBuildSettings.scenes = buildScenes.ToArray();
