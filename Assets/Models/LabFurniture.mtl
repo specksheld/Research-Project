@@ -1,0 +1,15 @@
+newmtl SchoolWood
+Ka 0.18 0.14 0.08
+Kd 0.76 0.62 0.39
+Ks 0.10 0.10 0.10
+Ns 24
+d 1.0
+illum 2
+
+newmtl PaintedSteel
+Ka 0.10 0.11 0.11
+Kd 0.43 0.48 0.48
+Ks 0.32 0.32 0.32
+Ns 64
+d 1.0
+illum 2
