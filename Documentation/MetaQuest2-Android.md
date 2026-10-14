@@ -26,10 +26,18 @@ ARM64, IL2CPP, and Android API 29 or later.
    Platform**.
 7. Generate the room with **Tools > Research Project > Create Science Lab
    Scene**. This creates `Assets/Scenes/ScienceLab.unity` with a floor-tracked
-   XR Origin and adds the scene to Build Settings.
+   XR Origin, a lab-student avatar, and adds the scene to Build Settings.
 8. Enable Developer Mode and USB debugging on the Quest 2, connect it to the
    computer, accept the USB debugging prompt in the headset, and use **Build
    And Run** to install and launch the APK.
+
+## Quest 2 controls
+
+- Left thumbstick: move relative to the headset's facing direction.
+- Right thumbstick left/right: snap-turn by 35 degrees.
+- Trigger: point either controller at a door or window and press to open or
+  close it.
+- The avatar's hands and arms follow the tracked Quest 2 controllers.
 
 If the controller profile is not listed, first check **Window > Package
 Management > Package Manager > In Project** for **XR Plug-in Management** and

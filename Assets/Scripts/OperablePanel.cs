@@ -23,6 +23,11 @@ public sealed class OperablePanel : MonoBehaviour
 
     private void OnMouseDown()
     {
+        Toggle();
+    }
+
+    public void Toggle()
+    {
         isOpen = !isOpen;
         targetRotation = isOpen
             ? closedRotation * Quaternion.Euler(0f, openAngle, 0f)

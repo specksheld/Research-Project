@@ -25,6 +25,10 @@ public static class ScienceLabSceneBuilder
     private static Material doorInsetMaterial;
     private static Material glassMaterial;
     private static Material hardwareMaterial;
+    private static Material avatarCoatMaterial;
+    private static Material avatarTrouserMaterial;
+    private static Material avatarGloveMaterial;
+    private static Material avatarControllerMaterial;
 
     [MenuItem("Tools/Research Project/Create Science Lab Scene")]
     private static void CreateScienceLabScene()
@@ -70,7 +74,7 @@ public static class ScienceLabSceneBuilder
         Selection.activeGameObject = room;
         EditorUtility.DisplayDialog(
             "理科室を作成しました",
-            "Playモードでドアと窓をクリックすると開閉します。",
+            "左スティックで移動、右スティックで旋回、コントローラーのトリガーでドアや窓を操作できます。",
             "OK");
     }
 
@@ -92,6 +96,14 @@ public static class ScienceLabSceneBuilder
             "LabWindowGlass", new Color32(127, 196, 207, 90), true);
         hardwareMaterial = GetOrCreateMaterial(
             "LabHardware", new Color32(181, 181, 165, 255));
+        avatarCoatMaterial = GetOrCreateMaterial(
+            "LabAvatarCoat", new Color32(230, 233, 223, 255));
+        avatarTrouserMaterial = GetOrCreateMaterial(
+            "LabAvatarTrousers", new Color32(56, 75, 79, 255));
+        avatarGloveMaterial = GetOrCreateMaterial(
+            "LabAvatarGloves", new Color32(189, 115, 73, 255));
+        avatarControllerMaterial = GetOrCreateMaterial(
+            "LabAvatarController", new Color32(49, 57, 59, 255));
     }
 
     private static void BuildFloor(Transform room)
@@ -435,12 +447,106 @@ public static class ScienceLabSceneBuilder
         poseDriver.trackingType = TrackedPoseDriver.TrackingType.RotationAndPosition;
         poseDriver.updateType = TrackedPoseDriver.UpdateType.UpdateAndBeforeRender;
 
+        BuildPlayerCharacter(xrOriginObject.transform, sceneCamera);
+
         Light[] sceneLights = Object.FindObjectsOfType<Light>();
         if (sceneLights.Length > 0)
         {
             sceneLights[0].transform.rotation = Quaternion.Euler(50f, -30f, 0f);
             sceneLights[0].intensity = 1.15f;
         }
+    }
+
+    private static void BuildPlayerCharacter(Transform xrOrigin, Camera sceneCamera)
+    {
+        CharacterController characterController = xrOrigin.gameObject.AddComponent<CharacterController>();
+        characterController.height = 1.7f;
+        characterController.radius = 0.24f;
+        characterController.center = new Vector3(0f, 0.85f, 0f);
+        characterController.stepOffset = 0.25f;
+        characterController.skinWidth = 0.04f;
+
+        GameObject avatar = new GameObject("Lab Student Avatar");
+        avatar.transform.SetParent(xrOrigin, false);
+
+        CreateAvatarCapsule(
+            "Lab coat torso", avatar.transform, new Vector3(0f, 1.04f, 0.04f),
+            new Vector3(0.44f, 0.32f, 0.25f), avatarCoatMaterial);
+        CreateAvatarCapsule(
+            "Left trouser leg", avatar.transform, new Vector3(-0.115f, 0.48f, 0.02f),
+            new Vector3(0.16f, 0.39f, 0.18f), avatarTrouserMaterial);
+        CreateAvatarCapsule(
+            "Right trouser leg", avatar.transform, new Vector3(0.115f, 0.48f, 0.02f),
+            new Vector3(0.16f, 0.39f, 0.18f), avatarTrouserMaterial);
+        CreateBox(
+            "Left shoe", avatar.transform, new Vector3(-0.12f, 0.08f, 0.09f),
+            new Vector3(0.17f, 0.13f, 0.28f), avatarControllerMaterial, false);
+        CreateBox(
+            "Right shoe", avatar.transform, new Vector3(0.12f, 0.08f, 0.09f),
+            new Vector3(0.17f, 0.13f, 0.28f), avatarControllerMaterial, false);
+
+        Transform leftUpperArm = CreateAvatarCapsule(
+            "Left coat sleeve", avatar.transform, new Vector3(-0.28f, 1.24f, 0.04f),
+            new Vector3(0.105f, 0.2f, 0.105f), avatarCoatMaterial);
+        Transform leftForearm = CreateAvatarCapsule(
+            "Left forearm", avatar.transform, new Vector3(-0.34f, 1.15f, 0.14f),
+            new Vector3(0.09f, 0.18f, 0.09f), avatarCoatMaterial);
+        Transform rightUpperArm = CreateAvatarCapsule(
+            "Right coat sleeve", avatar.transform, new Vector3(0.28f, 1.24f, 0.04f),
+            new Vector3(0.105f, 0.2f, 0.105f), avatarCoatMaterial);
+        Transform rightForearm = CreateAvatarCapsule(
+            "Right forearm", avatar.transform, new Vector3(0.34f, 1.15f, 0.14f),
+            new Vector3(0.09f, 0.18f, 0.09f), avatarCoatMaterial);
+
+        Transform leftHand = CreateAvatarHand(avatar.transform, "Left tracked hand");
+        Transform rightHand = CreateAvatarHand(avatar.transform, "Right tracked hand");
+
+        xrOrigin.gameObject.AddComponent<QuestPlayerController>().Configure(
+            sceneCamera,
+            leftHand,
+            rightHand,
+            leftUpperArm,
+            leftForearm,
+            rightUpperArm,
+            rightForearm);
+    }
+
+    private static Transform CreateAvatarCapsule(
+        string name,
+        Transform parent,
+        Vector3 localPosition,
+        Vector3 localScale,
+        Material material)
+    {
+        GameObject capsule = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+        capsule.name = name;
+        capsule.transform.SetParent(parent, false);
+        capsule.transform.localPosition = localPosition;
+        capsule.transform.localScale = localScale;
+        capsule.GetComponent<MeshRenderer>().sharedMaterial = material;
+        Object.DestroyImmediate(capsule.GetComponent<CapsuleCollider>());
+        return capsule.transform;
+    }
+
+    private static Transform CreateAvatarHand(Transform parent, string name)
+    {
+        GameObject hand = new GameObject(name);
+        hand.transform.SetParent(parent, false);
+
+        GameObject glove = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        glove.name = "Gloved hand";
+        glove.transform.SetParent(hand.transform, false);
+        glove.transform.localScale = new Vector3(0.13f, 0.085f, 0.16f);
+        glove.GetComponent<MeshRenderer>().sharedMaterial = avatarGloveMaterial;
+        Object.DestroyImmediate(glove.GetComponent<SphereCollider>());
+
+        CreateBox(
+            "Controller grip", hand.transform, new Vector3(0f, -0.065f, -0.045f),
+            new Vector3(0.055f, 0.1f, 0.055f), avatarControllerMaterial, false);
+        CreateBox(
+            "Controller body", hand.transform, new Vector3(0f, -0.01f, 0.035f),
+            new Vector3(0.085f, 0.055f, 0.095f), avatarControllerMaterial, false);
+        return hand.transform;
     }
 
     private static void AddSceneToBuildSettings(string scenePath)
