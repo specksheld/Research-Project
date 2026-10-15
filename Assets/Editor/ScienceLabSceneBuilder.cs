@@ -41,6 +41,12 @@ public static class ScienceLabSceneBuilder
     private static Material chemicalBlueMaterial;
     private static Material chemicalAmberMaterial;
     private static Material safetyRedMaterial;
+    private static Material exteriorWallMaterial;
+    private static Material pavingMaterial;
+    private static Material yardMaterial;
+    private static Material planterMaterial;
+    private static Material leafMaterial;
+    private static Material signMaterial;
 
     [MenuItem("Tools/Research Project/Create Science Lab Scene")]
     private static void CreateScienceLabScene()
@@ -73,6 +79,7 @@ public static class ScienceLabSceneBuilder
         BuildFrontWall(room.transform);
         BuildBackWall(room.transform);
         BuildLabContents(room.transform);
+        BuildLabExterior(room.transform);
         PositionSceneCamera(
             new Vector3(0f, 0f, -2.8f),
             Vector3.forward,
@@ -131,6 +138,43 @@ public static class ScienceLabSceneBuilder
         EditorSceneManager.SaveScene(scene);
     }
 
+    [MenuItem("Tools/Research Project/Add Science Lab Exterior")]
+    private static void AddScienceLabExterior()
+    {
+        if (!File.Exists(ScenePath))
+        {
+            Debug.LogError("Science Lab scene does not exist.");
+            return;
+        }
+
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+        {
+            return;
+        }
+
+        Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        GameObject room = GameObject.Find("Science Lab");
+        if (room == null)
+        {
+            Debug.LogError("Could not find the Science Lab root object.");
+            return;
+        }
+
+        if (room.transform.Find("Lab Exterior") != null)
+        {
+            Debug.Log("Science Lab exterior is already present.");
+            return;
+        }
+
+        EnsureAssetFolder("Assets/Materials");
+        EnsureAssetFolder(MaterialFolder);
+        CreateMaterials();
+        BuildLabExterior(room.transform);
+        EditorSceneManager.MarkSceneDirty(scene);
+        AssetDatabase.SaveAssets();
+        EditorSceneManager.SaveScene(scene);
+    }
+
     private static void CreateMaterials()
     {
         floorMaterial = GetOrCreateMaterial(
@@ -177,6 +221,18 @@ public static class ScienceLabSceneBuilder
             "LabChemicalAmber", new Color32(218, 157, 65, 230));
         safetyRedMaterial = GetOrCreateMaterial(
             "LabSafetyRed", new Color32(190, 62, 48, 255));
+        exteriorWallMaterial = GetOrCreateMaterial(
+            "LabExteriorWall", new Color32(205, 212, 204, 255));
+        pavingMaterial = GetOrCreateMaterial(
+            "LabPaving", new Color32(139, 150, 145, 255));
+        yardMaterial = GetOrCreateMaterial(
+            "LabYard", new Color32(103, 132, 99, 255));
+        planterMaterial = GetOrCreateMaterial(
+            "LabPlanter", new Color32(91, 103, 96, 255));
+        leafMaterial = GetOrCreateMaterial(
+            "LabLeaves", new Color32(91, 128, 83, 255));
+        signMaterial = GetOrCreateMaterial(
+            "LabExteriorSign", new Color32(49, 76, 73, 255));
     }
 
     private static void BuildLabContents(Transform room)
@@ -195,6 +251,130 @@ public static class ScienceLabSceneBuilder
         BuildTestTubeRack(contents, 4.25f, 2.55f);
         BuildBackStorage(contents);
         BuildSafetyStation(contents);
+    }
+
+    private static void BuildLabExterior(Transform room)
+    {
+        Transform exterior = new GameObject("Lab Exterior").transform;
+        exterior.SetParent(room, false);
+
+        float frontZ = -RoomDepth * 0.5f;
+        float doorCenterX = -4.15f;
+        float doorWidth = 1.1f;
+        float doorHeight = 2.15f;
+        float leftEdge = doorCenterX - doorWidth * 0.5f;
+        float rightEdge = doorCenterX + doorWidth * 0.5f;
+        float halfWidth = RoomWidth * 0.5f;
+        float facadeZ = frontZ - WallThickness * 0.55f;
+        float bandHeight = 1.05f;
+
+        CreateBox(
+            "Exterior left lower facade", exterior,
+            new Vector3((-halfWidth + leftEdge) * 0.5f, bandHeight * 0.5f, facadeZ),
+            new Vector3(leftEdge + halfWidth, bandHeight, 0.07f), lowerWallMaterial, false);
+        CreateBox(
+            "Exterior left upper facade", exterior,
+            new Vector3((-halfWidth + leftEdge) * 0.5f, (bandHeight + WallHeight) * 0.5f, facadeZ),
+            new Vector3(leftEdge + halfWidth, WallHeight - bandHeight, 0.07f),
+            exteriorWallMaterial, false);
+        CreateBox(
+            "Exterior right lower facade", exterior,
+            new Vector3((rightEdge + halfWidth) * 0.5f, bandHeight * 0.5f, facadeZ),
+            new Vector3(halfWidth - rightEdge, bandHeight, 0.07f), lowerWallMaterial, false);
+        CreateBox(
+            "Exterior right upper facade", exterior,
+            new Vector3((rightEdge + halfWidth) * 0.5f, (bandHeight + WallHeight) * 0.5f, facadeZ),
+            new Vector3(halfWidth - rightEdge, WallHeight - bandHeight, 0.07f),
+            exteriorWallMaterial, false);
+
+        CreateBox(
+            "Exterior door frame left", exterior,
+            new Vector3(leftEdge + 0.045f, doorHeight * 0.5f, facadeZ - 0.055f),
+            new Vector3(0.09f, doorHeight, 0.12f), trimMaterial, false);
+        CreateBox(
+            "Exterior door frame right", exterior,
+            new Vector3(rightEdge - 0.045f, doorHeight * 0.5f, facadeZ - 0.055f),
+            new Vector3(0.09f, doorHeight, 0.12f), trimMaterial, false);
+        CreateBox(
+            "Exterior door frame header", exterior,
+            new Vector3(doorCenterX, doorHeight - 0.045f, facadeZ - 0.055f),
+            new Vector3(doorWidth, 0.09f, 0.12f), trimMaterial, false);
+
+        CreateBox(
+            "Exterior yard", exterior, new Vector3(0f, -0.24f, -8.5f),
+            new Vector3(16f, 0.42f, 8f), yardMaterial);
+        CreateBox(
+            "Entrance landing", exterior, new Vector3(doorCenterX, 0.02f, -5.05f),
+            new Vector3(2.5f, 0.12f, 1.1f), pavingMaterial);
+        CreateBox(
+            "Entrance step upper", exterior, new Vector3(doorCenterX, -0.01f, -5.72f),
+            new Vector3(2.35f, 0.1f, 0.38f), pavingMaterial);
+        CreateBox(
+            "Entrance step lower", exterior, new Vector3(doorCenterX, -0.08f, -6.08f),
+            new Vector3(2.15f, 0.1f, 0.34f), pavingMaterial);
+        CreateBox(
+            "Entrance walkway", exterior, new Vector3(doorCenterX, -0.005f, -8.15f),
+            new Vector3(1.85f, 0.07f, 3.9f), pavingMaterial);
+
+        CreateBox(
+            "Entrance canopy", exterior, new Vector3(doorCenterX, 2.48f, -5.02f),
+            new Vector3(2.35f, 0.14f, 1.05f), doorMaterial, false);
+        for (int support = -1; support <= 1; support += 2)
+        {
+            CreateBox(
+                "Entrance canopy support", exterior,
+                new Vector3(doorCenterX + support * 0.98f, 2.13f, -5.27f),
+                new Vector3(0.075f, 0.62f, 0.075f), trimMaterial, false);
+        }
+
+        GameObject sign = CreateBox(
+            "Science Lab exterior sign", exterior,
+            new Vector3(doorCenterX, 2.27f, facadeZ - 0.13f),
+            new Vector3(1.85f, 0.36f, 0.07f), signMaterial, false);
+        GameObject signText = new GameObject("Science Lab sign text");
+        signText.transform.SetParent(sign.transform, false);
+        signText.transform.localPosition = new Vector3(0f, 0f, -0.51f);
+        signText.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        signText.transform.localScale = new Vector3(-1f, 1f, 1f);
+        TextMesh label = signText.AddComponent<TextMesh>();
+        label.text = "SCIENCE LAB";
+        label.anchor = TextAnchor.MiddleCenter;
+        label.alignment = TextAlignment.Center;
+        label.fontSize = 48;
+        label.characterSize = 0.055f;
+        label.color = Color.white;
+        DepthTestedText depthTestedText = signText.AddComponent<DepthTestedText>();
+        depthTestedText.Configure(Shader.Find("ResearchProject/DepthTestedText"));
+
+        CreateBox(
+            "Exterior light left", exterior, new Vector3(-5.05f, 2.05f, facadeZ - 0.08f),
+            new Vector3(0.18f, 0.3f, 0.12f), hardwareMaterial, false);
+        CreateBox(
+            "Exterior light right", exterior, new Vector3(-3.22f, 2.05f, facadeZ - 0.08f),
+            new Vector3(0.18f, 0.3f, 0.12f), hardwareMaterial, false);
+
+        BuildPlanter(exterior, -5.55f, -5.15f);
+        BuildPlanter(exterior, -2.75f, -5.15f);
+    }
+
+    private static void BuildPlanter(Transform parent, float x, float z)
+    {
+        CreateBox(
+            "Entrance planter", parent, new Vector3(x, 0.2f, z),
+            new Vector3(0.68f, 0.4f, 1.05f), planterMaterial);
+        CreateBox(
+            "Planter soil", parent, new Vector3(x, 0.415f, z),
+            new Vector3(0.58f, 0.04f, 0.92f), equipmentMaterial, false);
+        for (int plant = 0; plant < 3; plant++)
+        {
+            float plantZ = z - 0.3f + plant * 0.3f;
+            CreateCylinder(
+                "Planter stem", parent, new Vector3(x, 0.62f, plantZ),
+                new Vector3(0.045f, 0.2f, 0.045f), leafMaterial, false);
+            CreateSphere(
+                "Planter foliage", parent, new Vector3(x, 0.76f, plantZ),
+                new Vector3(0.3f, 0.32f, 0.3f), leafMaterial);
+        }
     }
 
     private static void BuildLabBench(Transform parent, string name, float x, float z, bool hasSink)
