@@ -33,6 +33,14 @@ public static class ScienceLabSceneBuilder
     private static Material avatarControllerMaterial;
     private static Material titleBoardMaterial;
     private static Material titleButtonMaterial;
+    private static Material benchTopMaterial;
+    private static Material cabinetMaterial;
+    private static Material steelMaterial;
+    private static Material equipmentMaterial;
+    private static Material labGlassMaterial;
+    private static Material chemicalBlueMaterial;
+    private static Material chemicalAmberMaterial;
+    private static Material safetyRedMaterial;
 
     [MenuItem("Tools/Research Project/Create Science Lab Scene")]
     private static void CreateScienceLabScene()
@@ -64,6 +72,7 @@ public static class ScienceLabSceneBuilder
         BuildSideWalls(room.transform);
         BuildFrontWall(room.transform);
         BuildBackWall(room.transform);
+        BuildLabContents(room.transform);
         PositionSceneCamera(
             new Vector3(0f, 0f, -2.8f),
             Vector3.forward,
@@ -83,6 +92,43 @@ public static class ScienceLabSceneBuilder
             "理科室を作成しました",
             "タイトル画面を起動シーンに設定しました。STARTから入り、左スティックで移動できます。",
             "OK");
+    }
+
+    [MenuItem("Tools/Research Project/Populate Science Lab Contents")]
+    private static void PopulateScienceLabContents()
+    {
+        if (!File.Exists(ScenePath))
+        {
+            Debug.LogError("Science Lab scene does not exist.");
+            return;
+        }
+
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+        {
+            return;
+        }
+
+        Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        GameObject room = GameObject.Find("Science Lab");
+        if (room == null)
+        {
+            Debug.LogError("Could not find the Science Lab root object.");
+            return;
+        }
+
+        if (room.transform.Find("Lab Contents") != null)
+        {
+            Debug.Log("Science Lab contents are already present.");
+            return;
+        }
+
+        EnsureAssetFolder("Assets/Materials");
+        EnsureAssetFolder(MaterialFolder);
+        CreateMaterials();
+        BuildLabContents(room.transform);
+        EditorSceneManager.MarkSceneDirty(scene);
+        AssetDatabase.SaveAssets();
+        EditorSceneManager.SaveScene(scene);
     }
 
     private static void CreateMaterials()
@@ -115,6 +161,285 @@ public static class ScienceLabSceneBuilder
             "LabTitleBoard", new Color32(49, 76, 73, 255));
         titleButtonMaterial = GetOrCreateMaterial(
             "LabTitleButton", new Color32(184, 115, 69, 255));
+        benchTopMaterial = GetOrCreateMaterial(
+            "LabBenchTop", new Color32(181, 190, 180, 255));
+        cabinetMaterial = GetOrCreateMaterial(
+            "LabCabinet", new Color32(73, 104, 96, 255));
+        steelMaterial = GetOrCreateMaterial(
+            "LabSteel", new Color32(159, 171, 166, 255));
+        equipmentMaterial = GetOrCreateMaterial(
+            "LabEquipment", new Color32(48, 61, 60, 255));
+        labGlassMaterial = GetOrCreateMaterial(
+            "LabGlass", new Color32(190, 224, 216, 110), true);
+        chemicalBlueMaterial = GetOrCreateMaterial(
+            "LabChemicalBlue", new Color32(65, 150, 178, 220));
+        chemicalAmberMaterial = GetOrCreateMaterial(
+            "LabChemicalAmber", new Color32(218, 157, 65, 230));
+        safetyRedMaterial = GetOrCreateMaterial(
+            "LabSafetyRed", new Color32(190, 62, 48, 255));
+    }
+
+    private static void BuildLabContents(Transform room)
+    {
+        Transform contents = new GameObject("Lab Contents").transform;
+        contents.SetParent(room, false);
+
+        BuildLabBench(contents, "Left Chemistry Bench", -4.25f, 1f, true);
+        BuildLabBench(contents, "Right Instrument Bench", 4.25f, 1f, false);
+        BuildStool(contents, -2.8f, -0.55f);
+        BuildStool(contents, -2.8f, 2.6f);
+        BuildStool(contents, 2.8f, -0.55f);
+        BuildStool(contents, 2.8f, 2.6f);
+        BuildGlassware(contents, -4.25f, -0.65f);
+        BuildMicroscope(contents, 4.25f, 0.35f);
+        BuildTestTubeRack(contents, 4.25f, 2.55f);
+        BuildBackStorage(contents);
+        BuildSafetyStation(contents);
+    }
+
+    private static void BuildLabBench(Transform parent, string name, float x, float z, bool hasSink)
+    {
+        float width = 1.8f;
+        float length = 5.2f;
+        float inward = x < 0f ? 1f : -1f;
+        float frontX = x + inward * (width * 0.5f + 0.025f);
+
+        CreateBox(
+            name + " cabinet body", parent, new Vector3(x, 0.4f, z),
+            new Vector3(width - 0.08f, 0.76f, length - 0.08f), cabinetMaterial);
+        CreateBox(
+            name + " worktop", parent, new Vector3(x, 0.84f, z),
+            new Vector3(width, 0.12f, length), benchTopMaterial);
+
+        for (int section = 0; section < 3; section++)
+        {
+            float sectionZ = z - 1.55f + section * 1.55f;
+            for (int drawer = 0; drawer < 2; drawer++)
+            {
+                float drawerY = 0.27f + drawer * 0.31f;
+                CreateBox(
+                    name + " drawer " + section + "-" + drawer,
+                    parent,
+                    new Vector3(frontX, drawerY, sectionZ),
+                    new Vector3(0.035f, 0.25f, 1.45f),
+                    cabinetMaterial);
+                CreateBox(
+                    name + " drawer pull " + section + "-" + drawer,
+                    parent,
+                    new Vector3(frontX + inward * 0.03f, drawerY, sectionZ),
+                    new Vector3(0.035f, 0.035f, 0.22f),
+                    steelMaterial,
+                    false);
+            }
+        }
+
+        if (hasSink)
+        {
+            BuildSink(parent, x, z + 1.45f, inward);
+        }
+    }
+
+    private static void BuildSink(Transform parent, float x, float z, float inward)
+    {
+        CreateBox(
+            "Sink rim", parent, new Vector3(x, 0.91f, z),
+            new Vector3(0.9f, 0.035f, 0.95f), equipmentMaterial, false);
+        CreateBox(
+            "Sink basin", parent, new Vector3(x, 0.935f, z),
+            new Vector3(0.72f, 0.018f, 0.74f), steelMaterial, false);
+        CreateCylinder(
+            "Sink faucet", parent, new Vector3(x + inward * 0.23f, 1.13f, z + 0.35f),
+            new Vector3(0.045f, 0.19f, 0.045f), steelMaterial, false);
+        CreateBox(
+            "Sink faucet spout", parent,
+            new Vector3(x - inward * 0.02f, 1.29f, z + 0.35f),
+            new Vector3(0.3f, 0.045f, 0.045f), steelMaterial, false);
+    }
+
+    private static void BuildStool(Transform parent, float x, float z)
+    {
+        CreateCylinder(
+            "Lab stool seat", parent, new Vector3(x, 0.63f, z),
+            new Vector3(0.56f, 0.07f, 0.56f), cabinetMaterial);
+        CreateCylinder(
+            "Lab stool post", parent, new Vector3(x, 0.34f, z),
+            new Vector3(0.09f, 0.24f, 0.09f), steelMaterial, false);
+        for (int leg = 0; leg < 4; leg++)
+        {
+            float angle = 45f + leg * 90f;
+            Vector3 offset = Quaternion.Euler(0f, angle, 0f) * new Vector3(0.23f, 0f, 0f);
+            CreateBox(
+                "Lab stool leg", parent,
+                new Vector3(x + offset.x, 0.16f, z + offset.z),
+                new Vector3(0.055f, 0.32f, 0.055f), steelMaterial, false);
+        }
+    }
+
+    private static void BuildGlassware(Transform parent, float x, float z)
+    {
+        CreateCylinder(
+            "Graduated beaker", parent, new Vector3(x - 0.38f, 1.08f, z),
+            new Vector3(0.24f, 0.16f, 0.24f), labGlassMaterial, false);
+        CreateCylinder(
+            "Blue solution", parent, new Vector3(x - 0.38f, 1.0f, z),
+            new Vector3(0.19f, 0.07f, 0.19f), chemicalBlueMaterial, false);
+        CreateSphere(
+            "Round flask", parent, new Vector3(x + 0.12f, 1.12f, z - 0.08f),
+            new Vector3(0.34f, 0.38f, 0.34f), labGlassMaterial);
+        CreateCylinder(
+            "Round flask neck", parent, new Vector3(x + 0.12f, 1.38f, z - 0.08f),
+            new Vector3(0.1f, 0.12f, 0.1f), labGlassMaterial, false);
+        CreateCylinder(
+            "Amber sample bottle", parent, new Vector3(x + 0.55f, 1.08f, z + 0.12f),
+            new Vector3(0.18f, 0.16f, 0.18f), labGlassMaterial, false);
+        CreateCylinder(
+            "Amber sample", parent, new Vector3(x + 0.55f, 1.02f, z + 0.12f),
+            new Vector3(0.14f, 0.07f, 0.14f), chemicalAmberMaterial, false);
+        CreateBox(
+            "Bottle stopper", parent, new Vector3(x + 0.55f, 1.27f, z + 0.12f),
+            new Vector3(0.12f, 0.06f, 0.12f), safetyRedMaterial, false);
+    }
+
+    private static void BuildMicroscope(Transform parent, float x, float z)
+    {
+        CreateBox(
+            "Microscope base", parent, new Vector3(x, 0.98f, z),
+            new Vector3(0.48f, 0.1f, 0.36f), equipmentMaterial, false);
+        CreateBox(
+            "Microscope stand", parent, new Vector3(x, 1.19f, z + 0.11f),
+            new Vector3(0.09f, 0.38f, 0.1f), steelMaterial, false);
+        CreateBox(
+            "Microscope stage", parent, new Vector3(x, 1.2f, z - 0.08f),
+            new Vector3(0.34f, 0.045f, 0.32f), equipmentMaterial, false);
+        GameObject tube = CreateBox(
+            "Microscope optical tube", parent, new Vector3(x, 1.43f, z - 0.03f),
+            new Vector3(0.14f, 0.34f, 0.15f), steelMaterial, false);
+        tube.transform.localRotation = Quaternion.Euler(16f, 0f, 0f);
+        CreateCylinder(
+            "Microscope eyepiece", parent, new Vector3(x, 1.62f, z + 0.01f),
+            new Vector3(0.1f, 0.1f, 0.1f), equipmentMaterial, false);
+        CreateCylinder(
+            "Microscope objective", parent, new Vector3(x, 1.28f, z - 0.12f),
+            new Vector3(0.075f, 0.09f, 0.075f), safetyRedMaterial, false);
+        CreateBox(
+            "Microscope slide", parent, new Vector3(x, 1.23f, z - 0.08f),
+            new Vector3(0.12f, 0.015f, 0.22f), labGlassMaterial, false);
+    }
+
+    private static void BuildTestTubeRack(Transform parent, float x, float z)
+    {
+        CreateBox(
+            "Test tube rack base", parent, new Vector3(x, 0.98f, z),
+            new Vector3(0.68f, 0.08f, 0.42f), equipmentMaterial, false);
+        CreateBox(
+            "Test tube rack upper rail", parent, new Vector3(x, 1.18f, z),
+            new Vector3(0.68f, 0.045f, 0.42f), steelMaterial, false);
+        for (int tube = 0; tube < 5; tube++)
+        {
+            float tubeX = x - 0.24f + tube * 0.12f;
+            CreateCylinder(
+                "Test tube", parent, new Vector3(tubeX, 1.25f, z),
+                new Vector3(0.065f, 0.17f, 0.065f), labGlassMaterial, false);
+            CreateCylinder(
+                "Test sample", parent, new Vector3(tubeX, 1.13f, z),
+                new Vector3(0.048f, 0.07f, 0.048f),
+                tube % 2 == 0 ? chemicalBlueMaterial : chemicalAmberMaterial,
+                false);
+        }
+    }
+
+    private static void BuildBackStorage(Transform parent)
+    {
+        CreateBox(
+            "Back supply cabinet", parent, new Vector3(0f, 0.43f, 4.05f),
+            new Vector3(2.1f, 0.82f, 0.58f), cabinetMaterial);
+        CreateBox(
+            "Back supply cabinet top", parent, new Vector3(0f, 0.87f, 3.98f),
+            new Vector3(2.25f, 0.08f, 0.72f), benchTopMaterial, false);
+        for (int door = 0; door < 2; door++)
+        {
+            float doorX = door == 0 ? -0.52f : 0.52f;
+            CreateBox(
+                "Supply cabinet door", parent, new Vector3(doorX, 0.44f, 3.744f),
+                new Vector3(0.98f, 0.68f, 0.035f), cabinetMaterial, false);
+            CreateCylinder(
+                "Supply cabinet knob", parent,
+                new Vector3(doorX + (door == 0 ? 0.36f : -0.36f), 0.44f, 3.71f),
+                new Vector3(0.045f, 0.035f, 0.045f), steelMaterial, false);
+        }
+        for (int bottle = 0; bottle < 4; bottle++)
+        {
+            float bottleX = -0.72f + bottle * 0.48f;
+            CreateCylinder(
+                "Supply bottle", parent, new Vector3(bottleX, 1.02f, 3.96f),
+                new Vector3(0.16f, 0.14f, 0.16f), labGlassMaterial, false);
+            CreateBox(
+                "Supply bottle cap", parent, new Vector3(bottleX, 1.21f, 3.96f),
+                new Vector3(0.1f, 0.07f, 0.1f),
+                bottle % 2 == 0 ? chemicalBlueMaterial : chemicalAmberMaterial,
+                false);
+        }
+    }
+
+    private static void BuildSafetyStation(Transform parent)
+    {
+        CreateBox(
+            "Safety equipment board", parent, new Vector3(5.82f, 1.7f, -2.3f),
+            new Vector3(0.08f, 0.92f, 1.25f), trimMaterial, false);
+        CreateBox(
+            "Safety board green panel", parent, new Vector3(5.765f, 1.7f, -2.3f),
+            new Vector3(0.035f, 0.72f, 1.05f), cabinetMaterial, false);
+        CreateBox(
+            "Safety cross vertical", parent, new Vector3(5.73f, 1.78f, -2.3f),
+            new Vector3(0.025f, 0.38f, 0.12f), safetyRedMaterial, false);
+        CreateBox(
+            "Safety cross horizontal", parent, new Vector3(5.73f, 1.78f, -2.3f),
+            new Vector3(0.025f, 0.12f, 0.38f), safetyRedMaterial, false);
+        CreateCylinder(
+            "Fire extinguisher", parent, new Vector3(5.25f, 0.53f, -2.3f),
+            new Vector3(0.2f, 0.27f, 0.2f), safetyRedMaterial);
+        CreateCylinder(
+            "Extinguisher handle", parent, new Vector3(5.25f, 0.84f, -2.3f),
+            new Vector3(0.08f, 0.055f, 0.08f), steelMaterial, false);
+    }
+
+    private static GameObject CreateCylinder(
+        string name,
+        Transform parent,
+        Vector3 localPosition,
+        Vector3 localScale,
+        Material material,
+        bool keepCollider = true)
+    {
+        GameObject cylinder = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        cylinder.name = name;
+        cylinder.transform.SetParent(parent, false);
+        cylinder.transform.localPosition = localPosition;
+        cylinder.transform.localScale = localScale;
+        cylinder.GetComponent<MeshRenderer>().sharedMaterial = material;
+        if (!keepCollider)
+        {
+            Object.DestroyImmediate(cylinder.GetComponent<CapsuleCollider>());
+        }
+
+        return cylinder;
+    }
+
+    private static GameObject CreateSphere(
+        string name,
+        Transform parent,
+        Vector3 localPosition,
+        Vector3 localScale,
+        Material material)
+    {
+        GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        sphere.name = name;
+        sphere.transform.SetParent(parent, false);
+        sphere.transform.localPosition = localPosition;
+        sphere.transform.localScale = localScale;
+        sphere.GetComponent<MeshRenderer>().sharedMaterial = material;
+        Object.DestroyImmediate(sphere.GetComponent<SphereCollider>());
+        return sphere;
     }
 
     private static void BuildFloor(Transform room)
