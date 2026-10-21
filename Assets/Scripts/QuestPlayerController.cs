@@ -33,6 +33,8 @@ public sealed class QuestPlayerController : MonoBehaviour
     private bool isDesktopMode;
     private bool leftTriggerWasPressed;
     private bool rightTriggerWasPressed;
+    private GrabbableObject leftGrabbedObject;
+    private GrabbableObject rightGrabbedObject;
 
     private void Awake()
     {
@@ -105,6 +107,14 @@ public sealed class QuestPlayerController : MonoBehaviour
         leftController.TryGetFeatureValue(CommonUsages.primary2DAxis, out movementInput);
         rightController.TryGetFeatureValue(CommonUsages.primary2DAxis, out turnInput);
         UpdateMovement(movementInput, turnInput);
+        UpdateGrabState(leftController, leftHand, ref leftTriggerWasPressed, ref leftGrabbedObject);
+        UpdateGrabState(rightController, rightHand, ref rightTriggerWasPressed, ref rightGrabbedObject);
+
+        if (leftGrabbedObject != null || rightGrabbedObject != null)
+        {
+            return;
+        }
+
         UpdateInteractions();
     }
 
@@ -268,6 +278,73 @@ public sealed class QuestPlayerController : MonoBehaviour
             transform.RotateAround(pivot, Vector3.up, angle);
             snapTurnCooldown = 0.25f;
         }
+    }
+
+    private void UpdateGrabState(
+        InputDevice device,
+        Transform hand,
+        ref bool triggerWasPressed,
+        ref GrabbableObject grabbedObject)
+    {
+        bool triggerPressed = IsTriggerPressed(device);
+
+        if (grabbedObject != null)
+        {
+            if (!triggerPressed)
+            {
+                Vector3 releaseVelocity = Vector3.zero;
+                Vector3 releaseAngularVelocity = Vector3.zero;
+                if (device.TryGetFeatureValue(CommonUsages.deviceVelocity, out Vector3 controllerVelocity))
+                {
+                    releaseVelocity = controllerVelocity * 2.4f;
+                }
+                if (device.TryGetFeatureValue(CommonUsages.deviceAngularVelocity, out Vector3 controllerAngularVelocity))
+                {
+                    releaseAngularVelocity = controllerAngularVelocity * 2.2f;
+                }
+
+                grabbedObject.Release(releaseVelocity, releaseAngularVelocity);
+                grabbedObject = null;
+            }
+            else
+            {
+                grabbedObject.SetHeldBy(hand);
+            }
+
+            triggerWasPressed = triggerPressed;
+            return;
+        }
+
+        if (triggerPressed && !triggerWasPressed && TryGrabObject(hand, out GrabbableObject newGrab))
+        {
+            grabbedObject = newGrab;
+        }
+
+        triggerWasPressed = triggerPressed;
+    }
+
+    private bool TryGrabObject(Transform hand, out GrabbableObject grabbedObject)
+    {
+        grabbedObject = null;
+        if (hand == null)
+        {
+            return false;
+        }
+
+        if (!Physics.Raycast(hand.position, hand.forward, out RaycastHit hit, interactionDistance))
+        {
+            return false;
+        }
+
+        GrabbableObject candidate = hit.collider.GetComponentInParent<GrabbableObject>();
+        if (candidate == null || candidate.IsHeld)
+        {
+            return false;
+        }
+
+        candidate.Grab(hand);
+        grabbedObject = candidate;
+        return true;
     }
 
     private void UpdateInteractions()
