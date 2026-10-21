@@ -240,7 +240,18 @@ public sealed class QuestPlayerController : MonoBehaviour
         {
             if (!triggerPressed)
             {
-                grabbedObject.Release();
+                Vector3 releaseVelocity = Vector3.zero;
+                Vector3 releaseAngularVelocity = Vector3.zero;
+                if (device.TryGetFeatureValue(CommonUsages.deviceVelocity, out Vector3 controllerVelocity))
+                {
+                    releaseVelocity = controllerVelocity * 2.4f;
+                }
+                if (device.TryGetFeatureValue(CommonUsages.deviceAngularVelocity, out Vector3 controllerAngularVelocity))
+                {
+                    releaseAngularVelocity = controllerAngularVelocity * 2.2f;
+                }
+
+                grabbedObject.Release(releaseVelocity, releaseAngularVelocity);
                 grabbedObject = null;
             }
             else

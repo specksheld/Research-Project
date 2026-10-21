@@ -50,7 +50,7 @@ public sealed class GrabbableObject : MonoBehaviour
         }
     }
 
-    public void Release()
+    public void Release(Vector3 throwVelocity, Vector3 throwAngularVelocity)
     {
         if (grabbedBy == null)
         {
@@ -69,6 +69,8 @@ public sealed class GrabbableObject : MonoBehaviour
         {
             cachedRigidbody.isKinematic = false;
             cachedRigidbody.useGravity = true;
+            cachedRigidbody.velocity = throwVelocity;
+            cachedRigidbody.angularVelocity = throwAngularVelocity;
         }
     }
 
@@ -85,5 +87,9 @@ public sealed class GrabbableObject : MonoBehaviour
         }
 
         transform.SetParent(hand, true);
+        if (keepOriginalRotation)
+        {
+            transform.localRotation = Quaternion.identity;
+        }
     }
 }
