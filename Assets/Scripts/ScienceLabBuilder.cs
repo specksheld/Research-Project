@@ -39,6 +39,14 @@ public sealed class ScienceLabBuilder : MonoBehaviour
         Material flame = CreateMaterial("Burner flame", new Color(0.24f, 0.72f, 0.86f), 0.2f);
         Material bottle = CreateMaterial("Glassware", new Color(0.53f, 0.76f, 0.67f), 0.15f);
         Material chair = CreateMaterial("School chair", new Color(0.2f, 0.34f, 0.3f), 0.15f);
+        Material corridorFloor = CreateMaterial("Corridor tile", new Color(0.62f, 0.66f, 0.65f));
+        Material corridorGrout = CreateMaterial("Corridor tile grout", new Color(0.52f, 0.56f, 0.55f));
+        Material corridorWall = CreateMaterial("Corridor walls", new Color(0.88f, 0.89f, 0.84f));
+        Material corridorTrim = CreateMaterial("School green wall trim", new Color(0.35f, 0.46f, 0.4f));
+        Material noticeBoard = CreateMaterial("Hallway notice board", new Color(0.42f, 0.31f, 0.22f));
+        Material noticePaper = CreateMaterial("Notice paper", new Color(0.91f, 0.88f, 0.75f));
+        Material classroomDoor = CreateMaterial("Classroom door", new Color(0.48f, 0.54f, 0.49f));
+        Material lightPanel = CreateMaterial("Fluorescent light panel", new Color(0.95f, 0.95f, 0.84f), 0.1f);
 
         CreateCube(room, "Tiled floor", new Vector3(0f, -0.12f, 0f), new Vector3(14f, 0.24f, 12f), floor);
         CreateCube(room, "Left wall", new Vector3(-7f, 1.6f, 0f), new Vector3(0.2f, 3.2f, 12f), wall);
@@ -46,6 +54,7 @@ public sealed class ScienceLabBuilder : MonoBehaviour
         CreateCube(room, "Back wall", new Vector3(0f, 1.6f, 6f), new Vector3(14f, 3.2f, 0.2f), wall);
         CreateCube(room, "Back wall baseboard", new Vector3(0f, 0.16f, 5.87f), new Vector3(13.8f, 0.32f, 0.08f), trim);
 
+        CreateSchoolCorridor(room, corridorFloor, corridorGrout, corridorWall, corridorTrim, noticeBoard, noticePaper, classroomDoor, lightPanel);
         CreateWindows(room, glass, trim);
         CreateBlackboard(room, board, chalk, trim);
         CreateCabinets(room, cabinet, metal);
@@ -62,6 +71,44 @@ public sealed class ScienceLabBuilder : MonoBehaviour
                 CreateChair(room, chair, x - 0.68f, z - 1.18f);
                 CreateChair(room, chair, x + 0.68f, z - 1.18f);
             }
+        }
+    }
+
+    private void CreateSchoolCorridor(Transform room, Material floor, Material grout, Material wall, Material trim, Material board, Material paper, Material door, Material light)
+    {
+        CreateCube(room, "School hallway floor", new Vector3(0f, -0.12f, -10.5f), new Vector3(14f, 0.24f, 9f), floor);
+        for (int i = -3; i <= 3; i++)
+        {
+            CreateCube(room, "Hallway floor grout", new Vector3(i * 2f, 0.005f, -10.5f), new Vector3(0.018f, 0.01f, 9f), grout);
+        }
+        for (int i = 0; i < 6; i++)
+        {
+            CreateCube(room, "Hallway floor grout", new Vector3(0f, 0.005f, -14.25f + i * 1.5f), new Vector3(14f, 0.01f, 0.018f), grout);
+        }
+        CreateCube(room, "Left hallway wall", new Vector3(-7f, 1.6f, -10.5f), new Vector3(0.2f, 3.2f, 9f), wall);
+        CreateCube(room, "Right hallway wall", new Vector3(7f, 1.6f, -10.5f), new Vector3(0.2f, 3.2f, 9f), wall);
+        CreateCube(room, "Left hallway green dado rail", new Vector3(-6.86f, 0.58f, -10.5f), new Vector3(0.08f, 0.92f, 9f), trim);
+        CreateCube(room, "Right hallway green dado rail", new Vector3(6.86f, 0.58f, -10.5f), new Vector3(0.08f, 0.92f, 9f), trim);
+        CreateCube(room, "Science room sign", new Vector3(0f, 2.86f, -5.88f), new Vector3(3.2f, 0.42f, 0.12f), board);
+
+        CreateCube(room, "Hallway notice board frame", new Vector3(-6.84f, 2.05f, -9.7f), new Vector3(0.12f, 1.35f, 2.6f), trim);
+        CreateCube(room, "Hallway notice board", new Vector3(-6.76f, 2.05f, -9.7f), new Vector3(0.05f, 1.18f, 2.42f), board);
+        for (int i = 0; i < 3; i++)
+        {
+            float z = -10.45f + i * 0.75f;
+            CreateCube(room, "Hallway notice", new Vector3(-6.72f, 2.08f, z), new Vector3(0.025f, 0.78f, 0.56f), paper);
+            CreateCube(room, "Notice heading", new Vector3(-6.7f, 2.31f, z), new Vector3(0.02f, 0.045f, 0.32f), trim);
+        }
+
+        CreateCube(room, "Adjacent classroom door frame", new Vector3(6.83f, 1.45f, -10.6f), new Vector3(0.12f, 2.9f, 1.85f), trim);
+        CreateCube(room, "Adjacent classroom door", new Vector3(6.74f, 1.38f, -10.6f), new Vector3(0.06f, 2.55f, 1.5f), door);
+        CreateCube(room, "Classroom door window", new Vector3(6.69f, 2.02f, -10.6f), new Vector3(0.035f, 0.62f, 1.1f), glass);
+        CreateCube(room, "Classroom door handle", new Vector3(6.64f, 1.25f, -10.05f), new Vector3(0.04f, 0.16f, 0.06f), metal);
+
+        for (int i = 0; i < 2; i++)
+        {
+            float z = -8f - i * 4f;
+            CreateCube(room, "Hallway fluorescent light", new Vector3(0f, 3.12f, z), new Vector3(2.2f, 0.08f, 0.72f), light);
         }
     }
 
@@ -190,7 +237,7 @@ public sealed class ScienceLabBuilder : MonoBehaviour
 
     private void PositionCamera()
     {
-        transform.position = new Vector3(0f, 6.5f, -11.5f);
+        transform.position = new Vector3(0f, 6.5f, -14.5f);
         transform.rotation = Quaternion.LookRotation(new Vector3(0f, 1.2f, 0.2f) - transform.position);
     }
 
