@@ -28,7 +28,8 @@ ARM64, IL2CPP, and Android API 29 or later.
    Scene**. This creates `Assets/Scenes/Title.unity` and
    `Assets/Scenes/ScienceLab.unity`, adds both to Build Settings, and puts the
    title screen first so it opens when the app starts. The lab scene includes a
-   floor-tracked XR Origin and a lab-student avatar.
+   floor-tracked XR Origin, a simple cylindrical player body, and tracked
+   controller hands.
 8. Enable Developer Mode and USB debugging on the Quest 2, connect it to the
    computer, accept the USB debugging prompt in the headset, and use **Build
    And Run** to install and launch the APK.
@@ -39,9 +40,10 @@ ARM64, IL2CPP, and Android API 29 or later.
    the Unity Editor, the button can also be clicked with the mouse.
 - Left thumbstick: move relative to the headset's facing direction.
 - Right thumbstick left/right: snap-turn by 35 degrees.
+- Keyboard F5: switch between first-person and third-person views.
 - Trigger: point either controller at a door or window and press to open or
   close it.
-- The avatar's hands and arms follow the tracked Quest 2 controllers.
+- The player's hands follow the tracked Quest 2 controllers.
 
 If the controller profile is not listed, first check **Window > Package
 Management > Package Manager > In Project** for **XR Plug-in Management** and

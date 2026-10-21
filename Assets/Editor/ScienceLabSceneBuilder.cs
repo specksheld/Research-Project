@@ -28,7 +28,6 @@ public static class ScienceLabSceneBuilder
     private static Material glassMaterial;
     private static Material hardwareMaterial;
     private static Material avatarCoatMaterial;
-    private static Material avatarTrouserMaterial;
     private static Material avatarGloveMaterial;
     private static Material avatarControllerMaterial;
     private static Material humanSkinMaterial;
@@ -55,7 +54,7 @@ public static class ScienceLabSceneBuilder
     {
         if ((File.Exists(ScenePath) || File.Exists(TitleScenePath)) && !EditorUtility.DisplayDialog(
                 "理科室シーンの再生成",
-            "既存の理科室シーンとタイトル画面を再生成します。続行しますか？",
+                "既存の理科室シーンとタイトル画面を再生成します。続行しますか？",
                 "上書き",
                 "キャンセル"))
         {
@@ -197,8 +196,6 @@ public static class ScienceLabSceneBuilder
             "LabHardware", new Color32(181, 181, 165, 255));
         avatarCoatMaterial = GetOrCreateMaterial(
             "LabAvatarCoat", new Color32(230, 233, 223, 255));
-        avatarTrouserMaterial = GetOrCreateMaterial(
-            "LabAvatarTrousers", new Color32(56, 75, 79, 255));
         avatarGloveMaterial = GetOrCreateMaterial(
             "LabAvatarGloves", new Color32(189, 115, 73, 255));
         avatarControllerMaterial = GetOrCreateMaterial(
@@ -1065,7 +1062,7 @@ public static class ScienceLabSceneBuilder
 
         if (buildPlayerCharacter)
         {
-            BuildPlayerCharacter(xrOriginObject.transform, sceneCamera);
+            BuildPlayerCharacter(xrOriginObject.transform, sceneCamera, cameraOffset.transform);
         }
 
         Light[] sceneLights = Object.FindObjectsOfType<Light>();
@@ -1201,14 +1198,10 @@ public static class ScienceLabSceneBuilder
         Object.DestroyImmediate(head.GetComponent<SphereCollider>());
 
         GameObject hair = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        hair.name = "Human hair";
-        hair.transform.SetParent(figure.transform, false);
-        hair.transform.localPosition = new Vector3(0f, 1.98f, 0.01f);
         hair.transform.localScale = new Vector3(0.23f, 0.12f, 0.23f);
         hair.GetComponent<MeshRenderer>().sharedMaterial = humanHairMaterial;
         Object.DestroyImmediate(hair.GetComponent<SphereCollider>());
 
-        CreateAvatarCapsule(
             "Human chest", figure.transform, new Vector3(0f, 1.2f, 0f),
             new Vector3(0.42f, 0.54f, 0.24f), avatarCoatMaterial);
         CreateAvatarCapsule(
@@ -1267,7 +1260,10 @@ public static class ScienceLabSceneBuilder
         Object.DestroyImmediate(nose.GetComponent<BoxCollider>());
     }
 
-    private static void BuildPlayerCharacter(Transform xrOrigin, Camera sceneCamera)
+    private static void BuildPlayerCharacter(
+        Transform xrOrigin,
+        Camera sceneCamera,
+        Transform cameraOffset)
     {
         CharacterController characterController = xrOrigin.gameObject.AddComponent<CharacterController>();
         characterController.height = 1.7f;
@@ -1313,29 +1309,13 @@ public static class ScienceLabSceneBuilder
 
         xrOrigin.gameObject.AddComponent<QuestPlayerController>().Configure(
             sceneCamera,
+            cameraOffset,
             leftHand,
             rightHand,
             leftUpperArm,
             leftForearm,
             rightUpperArm,
             rightForearm);
-    }
-
-    private static Transform CreateAvatarCapsule(
-        string name,
-        Transform parent,
-        Vector3 localPosition,
-        Vector3 localScale,
-        Material material)
-    {
-        GameObject capsule = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-        capsule.name = name;
-        capsule.transform.SetParent(parent, false);
-        capsule.transform.localPosition = localPosition;
-        capsule.transform.localScale = localScale;
-        capsule.GetComponent<MeshRenderer>().sharedMaterial = material;
-        Object.DestroyImmediate(capsule.GetComponent<CapsuleCollider>());
-        return capsule.transform;
     }
 
     private static Transform CreateAvatarHand(Transform parent, string name)

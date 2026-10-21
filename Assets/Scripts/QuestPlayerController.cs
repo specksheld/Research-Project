@@ -7,6 +7,7 @@ using UnityEngine.XR;
 public sealed class QuestPlayerController : MonoBehaviour
 {
     [SerializeField] private Camera playerCamera;
+    [SerializeField] private Transform cameraOffset;
     [SerializeField] private Transform leftHand;
     [SerializeField] private Transform rightHand;
     [SerializeField] private Transform leftUpperArm;
@@ -24,8 +25,10 @@ public sealed class QuestPlayerController : MonoBehaviour
     private InputDevice rightController;
     private Vector3 leftShoulder;
     private Vector3 rightShoulder;
+    private Vector3 firstPersonCameraOffset;
     private float verticalSpeed;
     private float snapTurnCooldown;
+    private bool isThirdPerson;
     private float desktopPitch;
     private bool isDesktopMode;
     private bool leftTriggerWasPressed;
@@ -41,6 +44,16 @@ public sealed class QuestPlayerController : MonoBehaviour
         RefreshDevices();
     }
 
+    private void OnEnable()
+    {
+        Application.onBeforeRender += KeepCameraInsideCharacterController;
+    }
+
+    private void OnDisable()
+    {
+        Application.onBeforeRender -= KeepCameraInsideCharacterController;
+    }
+
     private void Start()
     {
         if (playerCamera == null)
@@ -48,11 +61,25 @@ public sealed class QuestPlayerController : MonoBehaviour
             playerCamera = Camera.main;
         }
 
+        if (cameraOffset == null && playerCamera != null)
+        {
+            cameraOffset = playerCamera.transform.parent;
+            if (cameraOffset != null)
+            {
+                firstPersonCameraOffset = cameraOffset.localPosition;
+            }
+        }
+
         SetDesktopMode(Application.isEditor && !XRSettings.isDeviceActive);
     }
 
     private void Update()
     {
+        if (Input.GetKeyDown(KeyCode.F5))
+        {
+            SetThirdPersonView(!isThirdPerson);
+        }
+
         bool shouldUseDesktopControls = Application.isEditor && !XRSettings.isDeviceActive;
         if (shouldUseDesktopControls != isDesktopMode)
         {
@@ -91,8 +118,14 @@ public sealed class QuestPlayerController : MonoBehaviour
         UpdateInteractions();
     }
 
+    private void LateUpdate()
+    {
+        KeepCameraInsideCharacterController();
+    }
+
     public void Configure(
         Camera cameraToTrack,
+        Transform cameraOffsetTransform,
         Transform leftHandTransform,
         Transform rightHandTransform,
         Transform leftUpperArmTransform,
@@ -101,12 +134,26 @@ public sealed class QuestPlayerController : MonoBehaviour
         Transform rightForearmTransform)
     {
         playerCamera = cameraToTrack;
+        cameraOffset = cameraOffsetTransform;
+        firstPersonCameraOffset = cameraOffset.localPosition;
         leftHand = leftHandTransform;
         rightHand = rightHandTransform;
         leftUpperArm = leftUpperArmTransform;
         leftForearm = leftForearmTransform;
         rightUpperArm = rightUpperArmTransform;
         rightForearm = rightForearmTransform;
+    }
+
+    private void SetThirdPersonView(bool enabled)
+    {
+        if (cameraOffset == null)
+        {
+            return;
+        }
+
+        isThirdPerson = enabled;
+        cameraOffset.localPosition = firstPersonCameraOffset
+            + (isThirdPerson ? Vector3.back * 3f : Vector3.zero);
     }
 
     private void RefreshDevices()
@@ -168,7 +215,7 @@ public sealed class QuestPlayerController : MonoBehaviour
         Transform forearm,
         bool isLeft)
     {
-        if (hand == null || upperArm == null || forearm == null)
+        if (hand == null)
         {
             return;
         }
@@ -186,6 +233,11 @@ public sealed class QuestPlayerController : MonoBehaviour
 
         hand.localPosition = handPosition;
         hand.localRotation = handRotation;
+
+        if (upperArm == null || forearm == null)
+        {
+            return;
+        }
 
         Vector3 elbow = Vector3.Lerp(shoulder, handPosition, 0.54f) + new Vector3(0f, -0.035f, 0.08f);
         SetCapsuleSegment(upperArm, shoulder, elbow);
@@ -312,6 +364,42 @@ public sealed class QuestPlayerController : MonoBehaviour
 
         leftTriggerWasPressed = leftPressed;
         rightTriggerWasPressed = rightPressed;
+    }
+
+    private void KeepCameraInsideCharacterController()
+    {
+        if (isThirdPerson || playerCamera == null || characterController == null)
+        {
+            return;
+        }
+
+        Vector3 cameraPosition = transform.InverseTransformPoint(playerCamera.transform.position);
+        Vector3 capsuleCenter = characterController.center;
+        float capsuleLineHalfLength = Mathf.Max(
+            0f,
+            characterController.height * 0.5f - characterController.radius);
+        float lineY = capsuleCenter.y + Mathf.Clamp(
+            cameraPosition.y - capsuleCenter.y,
+            -capsuleLineHalfLength,
+            capsuleLineHalfLength);
+        Vector3 closestPointOnCapsuleLine = new Vector3(
+            capsuleCenter.x,
+            lineY,
+            capsuleCenter.z);
+        Vector3 offsetFromCapsuleLine = cameraPosition - closestPointOnCapsuleLine;
+        float safeRadius = Mathf.Max(
+            0f,
+            characterController.radius - characterController.skinWidth);
+        float safeRadiusSquared = safeRadius * safeRadius;
+
+        if (offsetFromCapsuleLine.sqrMagnitude <= safeRadiusSquared)
+        {
+            return;
+        }
+
+        Vector3 safeCameraPosition =
+            closestPointOnCapsuleLine + offsetFromCapsuleLine.normalized * safeRadius;
+        playerCamera.transform.position = transform.TransformPoint(safeCameraPosition);
     }
 
     private static bool IsTriggerPressed(InputDevice device)
