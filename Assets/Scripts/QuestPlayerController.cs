@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SpatialTracking;
 using UnityEngine.XR;
 
 [DisallowMultipleComponent]
@@ -16,8 +17,10 @@ public sealed class QuestPlayerController : MonoBehaviour
     [SerializeField] private float moveSpeed = 1.5f;
     [SerializeField] private float snapTurnAngle = 35f;
     [SerializeField] private float interactionDistance = 3f;
+    [SerializeField] private float desktopLookSensitivity = 2f;
 
     private CharacterController characterController;
+    private TrackedPoseDriver trackedPoseDriver;
     private InputDevice leftController;
     private InputDevice rightController;
     private Vector3 leftShoulder;
@@ -26,6 +29,8 @@ public sealed class QuestPlayerController : MonoBehaviour
     private float verticalSpeed;
     private float snapTurnCooldown;
     private bool isThirdPerson;
+    private float desktopPitch;
+    private bool isDesktopMode;
     private bool leftTriggerWasPressed;
     private bool rightTriggerWasPressed;
 
@@ -47,11 +52,45 @@ public sealed class QuestPlayerController : MonoBehaviour
         Application.onBeforeRender -= KeepCameraInsideCharacterController;
     }
 
+    private void Start()
+    {
+        if (playerCamera == null)
+        {
+            playerCamera = Camera.main;
+        }
+
+        if (cameraOffset == null && playerCamera != null)
+        {
+            cameraOffset = playerCamera.transform.parent;
+            if (cameraOffset != null)
+            {
+                firstPersonCameraOffset = cameraOffset.localPosition;
+            }
+        }
+
+        SetDesktopMode(Application.isEditor && !XRSettings.isDeviceActive);
+    }
+
     private void Update()
     {
         if (Input.GetKeyDown(KeyCode.F5))
         {
             SetThirdPersonView(!isThirdPerson);
+        }
+
+        bool shouldUseDesktopControls = Application.isEditor && !XRSettings.isDeviceActive;
+        if (shouldUseDesktopControls != isDesktopMode)
+        {
+            SetDesktopMode(shouldUseDesktopControls);
+        }
+
+        if (isDesktopMode)
+        {
+            UpdateDesktopLook();
+            UpdateMovement(
+                new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")),
+                Vector2.zero);
+            return;
         }
 
         if (!leftController.isValid || !rightController.isValid)
@@ -61,7 +100,11 @@ public sealed class QuestPlayerController : MonoBehaviour
 
         UpdateTrackedHand(leftController, leftHand, leftShoulder, leftUpperArm, leftForearm, true);
         UpdateTrackedHand(rightController, rightHand, rightShoulder, rightUpperArm, rightForearm, false);
-        UpdateMovement();
+        Vector2 movementInput = Vector2.zero;
+        Vector2 turnInput = Vector2.zero;
+        leftController.TryGetFeatureValue(CommonUsages.primary2DAxis, out movementInput);
+        rightController.TryGetFeatureValue(CommonUsages.primary2DAxis, out turnInput);
+        UpdateMovement(movementInput, turnInput);
         UpdateInteractions();
     }
 
@@ -109,6 +152,51 @@ public sealed class QuestPlayerController : MonoBehaviour
         rightController = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
     }
 
+    private void SetDesktopMode(bool enabled)
+    {
+        isDesktopMode = enabled;
+        if (playerCamera == null)
+        {
+            return;
+        }
+
+        trackedPoseDriver = playerCamera.GetComponent<TrackedPoseDriver>();
+        if (trackedPoseDriver != null)
+        {
+            trackedPoseDriver.enabled = !enabled;
+        }
+
+        playerCamera.transform.localPosition = enabled
+            ? new Vector3(0f, 1.6f, 0f)
+            : Vector3.zero;
+        if (enabled)
+        {
+            desktopPitch = Mathf.DeltaAngle(0f, playerCamera.transform.localEulerAngles.x);
+        }
+        else
+        {
+            playerCamera.transform.localRotation = Quaternion.identity;
+        }
+    }
+
+    private void UpdateDesktopLook()
+    {
+        if (playerCamera == null || !Input.GetMouseButton(1))
+        {
+            return;
+        }
+
+        transform.Rotate(
+            Vector3.up,
+            Input.GetAxis("Mouse X") * desktopLookSensitivity,
+            Space.World);
+        desktopPitch = Mathf.Clamp(
+            desktopPitch - Input.GetAxis("Mouse Y") * desktopLookSensitivity,
+            -80f,
+            80f);
+        playerCamera.transform.localRotation = Quaternion.Euler(desktopPitch, 0f, 0f);
+    }
+
     private static void UpdateTrackedHand(
         InputDevice device,
         Transform hand,
@@ -146,13 +234,8 @@ public sealed class QuestPlayerController : MonoBehaviour
         SetCapsuleSegment(forearm, elbow, handPosition);
     }
 
-    private void UpdateMovement()
+    private void UpdateMovement(Vector2 movementInput, Vector2 turnInput)
     {
-        Vector2 movementInput = Vector2.zero;
-        Vector2 turnInput = Vector2.zero;
-        leftController.TryGetFeatureValue(CommonUsages.primary2DAxis, out movementInput);
-        rightController.TryGetFeatureValue(CommonUsages.primary2DAxis, out turnInput);
-
         Vector3 forward = playerCamera == null
             ? transform.forward
             : Vector3.ProjectOnPlane(playerCamera.transform.forward, Vector3.up).normalized;
