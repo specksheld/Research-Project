@@ -459,25 +459,25 @@ public static class ScienceLabSceneBuilder
     {
         CreateCylinder(
             "Graduated beaker", parent, new Vector3(x - 0.38f, 1.08f, z),
-            new Vector3(0.24f, 0.16f, 0.24f), labGlassMaterial, false);
+            new Vector3(0.24f, 0.16f, 0.24f), labGlassMaterial, false, true);
         CreateCylinder(
             "Blue solution", parent, new Vector3(x - 0.38f, 1.0f, z),
-            new Vector3(0.19f, 0.07f, 0.19f), chemicalBlueMaterial, false);
+            new Vector3(0.19f, 0.07f, 0.19f), chemicalBlueMaterial, false, true);
         CreateSphere(
             "Round flask", parent, new Vector3(x + 0.12f, 1.12f, z - 0.08f),
-            new Vector3(0.34f, 0.38f, 0.34f), labGlassMaterial);
+            new Vector3(0.34f, 0.38f, 0.34f), labGlassMaterial, true);
         CreateCylinder(
             "Round flask neck", parent, new Vector3(x + 0.12f, 1.38f, z - 0.08f),
-            new Vector3(0.1f, 0.12f, 0.1f), labGlassMaterial, false);
+            new Vector3(0.1f, 0.12f, 0.1f), labGlassMaterial, false, true);
         CreateCylinder(
             "Amber sample bottle", parent, new Vector3(x + 0.55f, 1.08f, z + 0.12f),
-            new Vector3(0.18f, 0.16f, 0.18f), labGlassMaterial, false);
+            new Vector3(0.18f, 0.16f, 0.18f), labGlassMaterial, false, true);
         CreateCylinder(
             "Amber sample", parent, new Vector3(x + 0.55f, 1.02f, z + 0.12f),
-            new Vector3(0.14f, 0.07f, 0.14f), chemicalAmberMaterial, false);
+            new Vector3(0.14f, 0.07f, 0.14f), chemicalAmberMaterial, false, true);
         CreateBox(
             "Bottle stopper", parent, new Vector3(x + 0.55f, 1.27f, z + 0.12f),
-            new Vector3(0.12f, 0.06f, 0.12f), safetyRedMaterial, false);
+            new Vector3(0.12f, 0.06f, 0.12f), safetyRedMaterial, false, true);
     }
 
     private static void BuildMicroscope(Transform parent, float x, float z)
@@ -589,7 +589,8 @@ public static class ScienceLabSceneBuilder
         Vector3 localPosition,
         Vector3 localScale,
         Material material,
-        bool keepCollider = true)
+        bool keepCollider = true,
+        bool grabbable = true)
     {
         GameObject cylinder = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         cylinder.name = name;
@@ -602,6 +603,11 @@ public static class ScienceLabSceneBuilder
             Object.DestroyImmediate(cylinder.GetComponent<CapsuleCollider>());
         }
 
+        if (ShouldBeGrabbable(name, grabbable) && cylinder.GetComponent<GrabbableObject>() == null)
+        {
+            cylinder.AddComponent<GrabbableObject>();
+        }
+
         return cylinder;
     }
 
@@ -610,7 +616,8 @@ public static class ScienceLabSceneBuilder
         Transform parent,
         Vector3 localPosition,
         Vector3 localScale,
-        Material material)
+        Material material,
+        bool grabbable = true)
     {
         GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         sphere.name = name;
@@ -619,6 +626,10 @@ public static class ScienceLabSceneBuilder
         sphere.transform.localScale = localScale;
         sphere.GetComponent<MeshRenderer>().sharedMaterial = material;
         Object.DestroyImmediate(sphere.GetComponent<SphereCollider>());
+        if (ShouldBeGrabbable(name, grabbable) && sphere.GetComponent<GrabbableObject>() == null)
+        {
+            sphere.AddComponent<GrabbableObject>();
+        }
         return sphere;
     }
 
@@ -1209,7 +1220,8 @@ public static class ScienceLabSceneBuilder
         Vector3 localPosition,
         Vector3 localScale,
         Material material,
-        bool keepCollider = true)
+        bool keepCollider = true,
+        bool grabbable = true)
     {
         GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
         box.name = name;
@@ -1223,7 +1235,30 @@ public static class ScienceLabSceneBuilder
             Object.DestroyImmediate(box.GetComponent<BoxCollider>());
         }
 
+        if (ShouldBeGrabbable(name, grabbable) && box.GetComponent<GrabbableObject>() == null)
+        {
+            box.AddComponent<GrabbableObject>();
+        }
+
         return box;
+    }
+
+    private static bool ShouldBeGrabbable(string name, bool requested)
+    {
+        if (!requested)
+        {
+            return false;
+        }
+
+        string lowerName = name.ToLowerInvariant();
+        if (lowerName.Contains("floor") || lowerName.Contains("wall") || lowerName.Contains("frame") ||
+            lowerName.Contains("trim") || lowerName.Contains("exterior") || lowerName.Contains("title") ||
+            lowerName.Contains("canvas") || lowerName.Contains("screen") || lowerName.Contains("sign"))
+        {
+            return false;
+        }
+
+        return true;
     }
 
     private static Material GetOrCreateMaterial(string materialName, Color color, bool transparent = false)
