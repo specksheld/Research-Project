@@ -28,8 +28,6 @@ public static class ScienceLabSceneBuilder
     private static Material glassMaterial;
     private static Material hardwareMaterial;
     private static Material avatarCoatMaterial;
-    private static Material avatarGloveMaterial;
-    private static Material avatarControllerMaterial;
     private static Material titleBoardMaterial;
     private static Material titleButtonMaterial;
     private static Material benchTopMaterial;
@@ -174,6 +172,96 @@ public static class ScienceLabSceneBuilder
         EditorSceneManager.SaveScene(scene);
     }
 
+    [MenuItem("Tools/Research Project/Replace Player With Cylinder")]
+    private static void ReplacePlayerWithCylinderInScene()
+    {
+        if (!File.Exists(ScenePath))
+        {
+            Debug.LogError("Science Lab scene does not exist.");
+            return;
+        }
+
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+        {
+            return;
+        }
+
+        Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        GameObject xrOrigin = GameObject.Find("XR Origin");
+        if (xrOrigin == null)
+        {
+            Debug.LogError("Could not find the XR Origin in the Science Lab scene.");
+            return;
+        }
+
+        Camera playerCamera = xrOrigin.GetComponentInChildren<Camera>(true);
+        if (playerCamera == null)
+        {
+            Debug.LogError("Could not find the player camera in the Science Lab scene.");
+            return;
+        }
+
+        EnsureAssetFolder("Assets/Materials");
+        EnsureAssetFolder(MaterialFolder);
+        avatarCoatMaterial = AssetDatabase.LoadAssetAtPath<Material>(
+            MaterialFolder + "/LabAvatarCoat.mat");
+        if (avatarCoatMaterial == null)
+        {
+            avatarCoatMaterial = GetOrCreateMaterial(
+                "LabAvatarCoat", new Color32(230, 233, 223, 255));
+        }
+
+        CharacterController characterController = xrOrigin.GetComponent<CharacterController>();
+        if (characterController == null)
+        {
+            characterController = xrOrigin.AddComponent<CharacterController>();
+            characterController.height = 1.7f;
+            characterController.radius = 0.24f;
+            characterController.center = new Vector3(0f, 0.85f, 0f);
+            characterController.stepOffset = 0.25f;
+            characterController.skinWidth = 0.04f;
+        }
+
+        string[] oldVisualNames =
+        {
+            "Lab Student Avatar",
+            "Lab Player",
+            "Player Cylinder",
+            "Player Body"
+        };
+        foreach (string visualName in oldVisualNames)
+        {
+            Transform oldVisual = xrOrigin.transform.Find(visualName);
+            if (oldVisual != null)
+            {
+                Object.DestroyImmediate(oldVisual.gameObject);
+            }
+        }
+
+        CreatePlayerCylinder(xrOrigin.transform, characterController);
+        Transform cameraOffset = playerCamera.transform.parent != null
+            ? playerCamera.transform.parent
+            : xrOrigin.transform;
+        QuestPlayerController playerController = xrOrigin.GetComponent<QuestPlayerController>();
+        if (playerController == null)
+        {
+            playerController = xrOrigin.AddComponent<QuestPlayerController>();
+        }
+
+        playerController.Configure(
+            playerCamera,
+            cameraOffset,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null);
+        EditorSceneManager.MarkSceneDirty(scene);
+        AssetDatabase.SaveAssets();
+        EditorSceneManager.SaveScene(scene);
+    }
+
     private static void CreateMaterials()
     {
         floorMaterial = GetOrCreateMaterial(
@@ -194,10 +282,6 @@ public static class ScienceLabSceneBuilder
             "LabHardware", new Color32(181, 181, 165, 255));
         avatarCoatMaterial = GetOrCreateMaterial(
             "LabAvatarCoat", new Color32(230, 233, 223, 255));
-        avatarGloveMaterial = GetOrCreateMaterial(
-            "LabAvatarGloves", new Color32(189, 115, 73, 255));
-        avatarControllerMaterial = GetOrCreateMaterial(
-            "LabAvatarController", new Color32(49, 57, 59, 255));
         titleBoardMaterial = GetOrCreateMaterial(
             "LabTitleBoard", new Color32(49, 76, 73, 255));
         titleButtonMaterial = GetOrCreateMaterial(
@@ -1094,53 +1178,36 @@ public static class ScienceLabSceneBuilder
         characterController.stepOffset = 0.25f;
         characterController.skinWidth = 0.04f;
 
-        GameObject avatar = new GameObject("Lab Player");
-        avatar.transform.SetParent(xrOrigin, false);
-        GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        body.name = "Player Body";
-        body.transform.SetParent(avatar.transform, false);
-        float bodyHeight = 1.2f;
-        body.transform.localPosition = new Vector3(0f, bodyHeight * 0.5f, 0f);
-        body.transform.localScale = new Vector3(
-            characterController.radius * 2f,
-            bodyHeight * 0.5f,
-            characterController.radius * 2f);
-        body.GetComponent<MeshRenderer>().sharedMaterial = avatarCoatMaterial;
-        Object.DestroyImmediate(body.GetComponent<CapsuleCollider>());
-
-        Transform leftHand = CreateAvatarHand(avatar.transform, "Left tracked hand");
-        Transform rightHand = CreateAvatarHand(avatar.transform, "Right tracked hand");
+        CreatePlayerCylinder(xrOrigin, characterController);
 
         xrOrigin.gameObject.AddComponent<QuestPlayerController>().Configure(
             sceneCamera,
             cameraOffset,
-            leftHand,
-            rightHand,
+            null,
+            null,
             null,
             null,
             null,
             null);
     }
 
-    private static Transform CreateAvatarHand(Transform parent, string name)
+    private static void CreatePlayerCylinder(
+        Transform xrOrigin,
+        CharacterController characterController)
     {
-        GameObject hand = new GameObject(name);
-        hand.transform.SetParent(parent, false);
-
-        GameObject glove = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        glove.name = "Gloved hand";
-        glove.transform.SetParent(hand.transform, false);
-        glove.transform.localScale = new Vector3(0.13f, 0.085f, 0.16f);
-        glove.GetComponent<MeshRenderer>().sharedMaterial = avatarGloveMaterial;
-        Object.DestroyImmediate(glove.GetComponent<SphereCollider>());
-
-        CreateBox(
-            "Controller grip", hand.transform, new Vector3(0f, -0.065f, -0.045f),
-            new Vector3(0.055f, 0.1f, 0.055f), avatarControllerMaterial, false);
-        CreateBox(
-            "Controller body", hand.transform, new Vector3(0f, -0.01f, 0.035f),
-            new Vector3(0.085f, 0.055f, 0.095f), avatarControllerMaterial, false);
-        return hand.transform;
+        GameObject cylinder = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        cylinder.name = "Player Cylinder";
+        cylinder.transform.SetParent(xrOrigin, false);
+        cylinder.transform.localPosition = new Vector3(
+            0f,
+            characterController.height * 0.5f,
+            0f);
+        cylinder.transform.localScale = new Vector3(
+            characterController.radius * 2f,
+            characterController.height * 0.5f,
+            characterController.radius * 2f);
+        cylinder.GetComponent<MeshRenderer>().sharedMaterial = avatarCoatMaterial;
+        Object.DestroyImmediate(cylinder.GetComponent<CapsuleCollider>());
     }
 
     private static void AddSceneToBuildSettings(string scenePath, bool addFirst = false)
