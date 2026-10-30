@@ -28,7 +28,6 @@ public static class ScienceLabSceneBuilder
     private static Material glassMaterial;
     private static Material hardwareMaterial;
     private static Material avatarCoatMaterial;
-    private static Material avatarTrouserMaterial;
     private static Material avatarGloveMaterial;
     private static Material avatarControllerMaterial;
     private static Material titleBoardMaterial;
@@ -195,8 +194,6 @@ public static class ScienceLabSceneBuilder
             "LabHardware", new Color32(181, 181, 165, 255));
         avatarCoatMaterial = GetOrCreateMaterial(
             "LabAvatarCoat", new Color32(230, 233, 223, 255));
-        avatarTrouserMaterial = GetOrCreateMaterial(
-            "LabAvatarTrousers", new Color32(56, 75, 79, 255));
         avatarGloveMaterial = GetOrCreateMaterial(
             "LabAvatarGloves", new Color32(189, 115, 73, 255));
         avatarControllerMaterial = GetOrCreateMaterial(
@@ -968,7 +965,7 @@ public static class ScienceLabSceneBuilder
 
         if (buildPlayerCharacter)
         {
-            BuildPlayerCharacter(xrOriginObject.transform, sceneCamera);
+            BuildPlayerCharacter(xrOriginObject.transform, sceneCamera, cameraOffset.transform);
         }
 
         Light[] sceneLights = Object.FindObjectsOfType<Light>();
@@ -1085,7 +1082,10 @@ public static class ScienceLabSceneBuilder
         label.raycastTarget = false;
     }
 
-    private static void BuildPlayerCharacter(Transform xrOrigin, Camera sceneCamera)
+    private static void BuildPlayerCharacter(
+        Transform xrOrigin,
+        Camera sceneCamera,
+        Transform cameraOffset)
     {
         CharacterController characterController = xrOrigin.gameObject.AddComponent<CharacterController>();
         characterController.height = 1.7f;
@@ -1094,66 +1094,32 @@ public static class ScienceLabSceneBuilder
         characterController.stepOffset = 0.25f;
         characterController.skinWidth = 0.04f;
 
-        GameObject avatar = new GameObject("Lab Student Avatar");
+        GameObject avatar = new GameObject("Lab Player");
         avatar.transform.SetParent(xrOrigin, false);
-
-        CreateAvatarCapsule(
-            "Lab coat torso", avatar.transform, new Vector3(0f, 1.04f, 0.04f),
-            new Vector3(0.44f, 0.32f, 0.25f), avatarCoatMaterial);
-        CreateAvatarCapsule(
-            "Left trouser leg", avatar.transform, new Vector3(-0.115f, 0.48f, 0.02f),
-            new Vector3(0.16f, 0.39f, 0.18f), avatarTrouserMaterial);
-        CreateAvatarCapsule(
-            "Right trouser leg", avatar.transform, new Vector3(0.115f, 0.48f, 0.02f),
-            new Vector3(0.16f, 0.39f, 0.18f), avatarTrouserMaterial);
-        CreateBox(
-            "Left shoe", avatar.transform, new Vector3(-0.12f, 0.08f, 0.09f),
-            new Vector3(0.17f, 0.13f, 0.28f), avatarControllerMaterial, false);
-        CreateBox(
-            "Right shoe", avatar.transform, new Vector3(0.12f, 0.08f, 0.09f),
-            new Vector3(0.17f, 0.13f, 0.28f), avatarControllerMaterial, false);
-
-        Transform leftUpperArm = CreateAvatarCapsule(
-            "Left coat sleeve", avatar.transform, new Vector3(-0.28f, 1.24f, 0.04f),
-            new Vector3(0.105f, 0.2f, 0.105f), avatarCoatMaterial);
-        Transform leftForearm = CreateAvatarCapsule(
-            "Left forearm", avatar.transform, new Vector3(-0.34f, 1.15f, 0.14f),
-            new Vector3(0.09f, 0.18f, 0.09f), avatarCoatMaterial);
-        Transform rightUpperArm = CreateAvatarCapsule(
-            "Right coat sleeve", avatar.transform, new Vector3(0.28f, 1.24f, 0.04f),
-            new Vector3(0.105f, 0.2f, 0.105f), avatarCoatMaterial);
-        Transform rightForearm = CreateAvatarCapsule(
-            "Right forearm", avatar.transform, new Vector3(0.34f, 1.15f, 0.14f),
-            new Vector3(0.09f, 0.18f, 0.09f), avatarCoatMaterial);
+        GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        body.name = "Player Body";
+        body.transform.SetParent(avatar.transform, false);
+        float bodyHeight = 1.2f;
+        body.transform.localPosition = new Vector3(0f, bodyHeight * 0.5f, 0f);
+        body.transform.localScale = new Vector3(
+            characterController.radius * 2f,
+            bodyHeight * 0.5f,
+            characterController.radius * 2f);
+        body.GetComponent<MeshRenderer>().sharedMaterial = avatarCoatMaterial;
+        Object.DestroyImmediate(body.GetComponent<CapsuleCollider>());
 
         Transform leftHand = CreateAvatarHand(avatar.transform, "Left tracked hand");
         Transform rightHand = CreateAvatarHand(avatar.transform, "Right tracked hand");
 
         xrOrigin.gameObject.AddComponent<QuestPlayerController>().Configure(
             sceneCamera,
+            cameraOffset,
             leftHand,
             rightHand,
-            leftUpperArm,
-            leftForearm,
-            rightUpperArm,
-            rightForearm);
-    }
-
-    private static Transform CreateAvatarCapsule(
-        string name,
-        Transform parent,
-        Vector3 localPosition,
-        Vector3 localScale,
-        Material material)
-    {
-        GameObject capsule = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-        capsule.name = name;
-        capsule.transform.SetParent(parent, false);
-        capsule.transform.localPosition = localPosition;
-        capsule.transform.localScale = localScale;
-        capsule.GetComponent<MeshRenderer>().sharedMaterial = material;
-        Object.DestroyImmediate(capsule.GetComponent<CapsuleCollider>());
-        return capsule.transform;
+            null,
+            null,
+            null,
+            null);
     }
 
     private static Transform CreateAvatarHand(Transform parent, string name)
