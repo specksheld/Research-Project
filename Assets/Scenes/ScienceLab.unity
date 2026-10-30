@@ -926,7 +926,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 178287982}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -4.15, y: -0.08, z: -6.08}
+  m_LocalPosition: {x: -4.15, y: -0.038, z: -6.08}
   m_LocalScale: {x: 2.15, y: 0.1, z: 0.34}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -7307,19 +7307,6 @@ TextMesh:
   m_Color:
     serializedVersion: 2
     rgba: 4294967295
---- !u!114 &1975432101
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 905495052}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a86e9b5e27f84a4ba48a0f6f94a6c2d1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  depthTestedShader: {fileID: 4800000, guid: b149d81044b44e319466f8b184ffc871, type: 3}
 --- !u!23 &905495055
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -15996,6 +15983,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1971307038}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1975432101
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 905495052}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a86e9b5e27f84a4ba48a0f6f94a6c2d1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  depthTestedShader: {fileID: 4800000, guid: b149d81044b44e319466f8b184ffc871, type: 3}
 --- !u!1 &1995256533
 GameObject:
   m_ObjectHideFlags: 0
