@@ -3,6 +3,10 @@
         "/^git push origin YoshidaHaru$/": {
             "approve": true,
             "matchCommandLine": true
+        },
+        "/^git add Assets/Scripts/ScienceLabBuilder\\.cs && git commit -m \"Fix corridor material references\" && git push origin YoshidaHaru$/": {
+            "approve": true,
+            "matchCommandLine": true
         }
     }
 }
