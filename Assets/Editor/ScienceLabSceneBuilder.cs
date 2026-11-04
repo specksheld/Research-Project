@@ -563,18 +563,6 @@ public static class ScienceLabSceneBuilder
 
     private static void BuildSafetyStation(Transform parent)
     {
-        CreateBox(
-            "Safety equipment board", parent, new Vector3(5.82f, 1.7f, -2.3f),
-            new Vector3(0.08f, 0.92f, 1.25f), trimMaterial, false);
-        CreateBox(
-            "Safety board green panel", parent, new Vector3(5.765f, 1.7f, -2.3f),
-            new Vector3(0.035f, 0.72f, 1.05f), cabinetMaterial, false);
-        CreateBox(
-            "Safety cross vertical", parent, new Vector3(5.73f, 1.78f, -2.3f),
-            new Vector3(0.025f, 0.38f, 0.12f), safetyRedMaterial, false);
-        CreateBox(
-            "Safety cross horizontal", parent, new Vector3(5.73f, 1.78f, -2.3f),
-            new Vector3(0.025f, 0.12f, 0.38f), safetyRedMaterial, false);
         CreateCylinder(
             "Fire extinguisher", parent, new Vector3(5.25f, 0.45f, -2.3f),
             new Vector3(0.22f, 0.38f, 0.22f), safetyRedMaterial);
