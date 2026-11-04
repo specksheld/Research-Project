@@ -28,6 +28,25 @@ public static class CaramelCandyStorageRoom
                 BuildPreparationBench(existingRoom, shelfMaterial, trimMaterial);
             }
 
+            if (existingRoom.Find("Sodium chloride jar") == null)
+            {
+                BuildMaterialSamples(existingRoom);
+            }
+
+            RemoveSampleJarLabels(existingRoom);
+
+            Transform bicarbonateLabel = existingRoom.Find("NaHCO3 label");
+            if (bicarbonateLabel != null)
+            {
+                UnityEngine.Object.Destroy(bicarbonateLabel.gameObject);
+            }
+
+            Transform bicarbonateLabelBoard = existingRoom.Find("Sodium bicarbonate shelf label");
+            if (bicarbonateLabelBoard != null)
+            {
+                UnityEngine.Object.Destroy(bicarbonateLabelBoard.gameObject);
+            }
+
             return SodiumBicarbonateShelfPosition;
         }
 
@@ -225,17 +244,111 @@ public static class CaramelCandyStorageRoom
             }
         }
 
-        CreateBox(
-            "Sodium bicarbonate shelf label",
-            parent,
-            new Vector3(12.54f, 1.52f, StorageCenterZ),
-            new Vector3(0.035f, 0.3f, 1.3f),
-            labelMaterial,
-            false);
-        CreateLabel(parent, "NaHCO3", new Vector3(12.5f, 1.52f, StorageCenterZ));
+        BuildMaterialSamples(parent);
     }
 
-    private static void CreateLabel(Transform parent, string text, Vector3 position)
+    private static void BuildMaterialSamples(Transform parent)
+    {
+        BuildSampleJar(
+            parent,
+            "Sodium chloride jar",
+            new Vector3(11.95f, 1.18f, 0.48f),
+            new Color32(210, 231, 229, 255),
+            new Color32(245, 244, 230, 255));
+        BuildSampleJar(
+            parent,
+            "Citric acid jar",
+            new Vector3(11.95f, 1.18f, 1.92f),
+            new Color32(231, 222, 188, 255),
+            new Color32(245, 245, 229, 255));
+        BuildSampleJar(
+            parent,
+            "Starch jar",
+            new Vector3(11.95f, 2f, 0.48f),
+            new Color32(207, 220, 228, 255),
+            new Color32(239, 238, 222, 255));
+        BuildSampleJar(
+            parent,
+            "Calcium carbonate jar",
+            new Vector3(11.95f, 2f, 1.2f),
+            new Color32(218, 227, 213, 255),
+            new Color32(240, 240, 232, 255));
+        BuildSampleJar(
+            parent,
+            "Glucose jar",
+            new Vector3(11.95f, 2f, 1.92f),
+            new Color32(232, 215, 187, 255),
+            new Color32(246, 239, 220, 255));
+    }
+
+    private static void BuildSampleJar(
+        Transform parent,
+        string objectName,
+        Vector3 position,
+        Color jarColor,
+        Color contentsColor)
+    {
+        Transform jar = new GameObject(objectName).transform;
+        jar.SetParent(parent, false);
+        jar.localPosition = position;
+
+        GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        body.name = objectName + " glass";
+        body.transform.SetParent(jar, false);
+        body.transform.localScale = new Vector3(0.17f, 0.12f, 0.17f);
+        body.GetComponent<MeshRenderer>().sharedMaterial = ColorMaterial(jarColor);
+        UnityEngine.Object.Destroy(body.GetComponent<Collider>());
+
+        GameObject contents = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        contents.name = objectName + " contents";
+        contents.transform.SetParent(jar, false);
+        contents.transform.localPosition = new Vector3(0f, -0.035f, 0f);
+        contents.transform.localScale = new Vector3(0.72f, 0.055f, 0.72f);
+        contents.GetComponent<MeshRenderer>().sharedMaterial = ColorMaterial(contentsColor);
+        UnityEngine.Object.Destroy(contents.GetComponent<Collider>());
+
+        GameObject lid = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        lid.name = objectName + " lid";
+        lid.transform.SetParent(jar, false);
+        lid.transform.localPosition = new Vector3(0f, 0.13f, 0f);
+        lid.transform.localScale = new Vector3(0.18f, 0.025f, 0.18f);
+        lid.GetComponent<MeshRenderer>().sharedMaterial = ColorMaterial(new Color32(140, 151, 139, 255));
+        UnityEngine.Object.Destroy(lid.GetComponent<Collider>());
+
+    }
+
+    private static void RemoveSampleJarLabels(Transform parent)
+    {
+        string[] jarNames =
+        {
+            "Sodium chloride jar",
+            "Citric acid jar",
+            "Starch jar",
+            "Calcium carbonate jar",
+            "Glucose jar"
+        };
+
+        foreach (string jarName in jarNames)
+        {
+            Transform jar = parent.Find(jarName);
+            if (jar == null)
+            {
+                continue;
+            }
+
+            TextMesh label = jar.GetComponentInChildren<TextMesh>();
+            if (label != null)
+            {
+                UnityEngine.Object.Destroy(label.gameObject);
+            }
+        }
+    }
+
+    private static TextMesh CreateLabel(
+        Transform parent,
+        string text,
+        Vector3 position,
+        float characterSize = 0.08f)
     {
         GameObject labelObject = new GameObject(text + " label");
         labelObject.transform.SetParent(parent, false);
@@ -246,10 +359,11 @@ public static class CaramelCandyStorageRoom
         label.text = text;
         label.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
         label.fontSize = 48;
-        label.characterSize = 0.08f;
+        label.characterSize = characterSize;
         label.anchor = TextAnchor.MiddleCenter;
         label.alignment = TextAlignment.Center;
         label.color = Color.white;
+        return label;
     }
 
     private static GameObject CreateBox(

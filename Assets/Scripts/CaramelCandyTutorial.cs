@@ -53,7 +53,9 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private static readonly Vector3 HeatingPosition = new Vector3(PotX, 1.15f, PotZ);
 
     private Camera playerCamera;
+    private QuestPlayerController playerController;
     private Text instructionLabel;
+    private Text desktopControlsLabel;
     private Text fireAlertLabel;
     private CanvasGroup fireAlertGroup;
     private GameObject fireFailureOverlay;
@@ -124,6 +126,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
     private void Start()
     {
+        playerController = GetComponent<QuestPlayerController>();
         if (playerCamera == null)
         {
             playerCamera = Camera.main;
@@ -178,6 +181,21 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         UpdateHeating();
         UpdateFire();
         UpdateStepMarker();
+        UpdateDesktopControlsHint();
+    }
+
+    private void UpdateDesktopControlsHint()
+    {
+        if (desktopControlsLabel == null || playerController == null)
+        {
+            return;
+        }
+
+        desktopControlsLabel.gameObject.SetActive(playerController.IsDesktopMode);
+        if (playerController.IsDesktopMode)
+        {
+            desktopControlsLabel.text = playerController.GetDesktopQuestControlsHint();
+        }
     }
 
     public void TryAdvance(int targetStepIndex, Transform hand)
@@ -321,8 +339,8 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         backgroundTransform.anchorMax = new Vector2(0f, 1f);
         backgroundTransform.pivot = new Vector2(0f, 1f);
         backgroundTransform.anchoredPosition = new Vector2(24f, -24f);
-        backgroundTransform.sizeDelta = new Vector2(560f, 170f);
-        background.GetComponent<Image>().color = new Color(0.055f, 0.11f, 0.105f, 0.92f);
+        backgroundTransform.sizeDelta = new Vector2(640f, 280f);
+        background.GetComponent<Image>().color = new Color(0.055f, 0.11f, 0.105f, 0.65f);
         background.GetComponent<Image>().raycastTarget = false;
 
         Text titleLabel = CreateLabel(
@@ -330,7 +348,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             "Quest title",
             "クエスト：カルメ焼きを制作せよ",
             new Vector2(20f, -18f),
-            new Vector2(520f, 42f),
+            new Vector2(600f, 42f),
             26,
             FontStyle.Bold,
             Color.white);
@@ -342,12 +360,25 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             "Current instruction",
             string.Empty,
             new Vector2(20f, -64f),
-            new Vector2(520f, 92f),
+            new Vector2(600f, 92f),
             22,
             FontStyle.Normal,
             new Color32(220, 230, 219, 255));
         SetTopLeftLabelLayout(instructionLabel.rectTransform);
         instructionLabel.alignment = TextAnchor.UpperLeft;
+
+        desktopControlsLabel = CreateLabel(
+            backgroundTransform,
+            "Desktop controls hint",
+            string.Empty,
+            new Vector2(20f, -166f),
+            new Vector2(600f, 100f),
+            18,
+            FontStyle.Normal,
+            new Color32(190, 210, 204, 255));
+        SetTopLeftLabelLayout(desktopControlsLabel.rectTransform);
+        desktopControlsLabel.alignment = TextAnchor.UpperLeft;
+        desktopControlsLabel.gameObject.SetActive(playerController != null && playerController.IsDesktopMode);
 
         GameObject fireAlert = CreateFireAlertPanel(canvasTransform);
         fireAlertGroup = fireAlert.GetComponent<CanvasGroup>();

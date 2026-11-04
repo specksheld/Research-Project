@@ -529,6 +529,17 @@ public sealed class QuestPlayerController : MonoBehaviour
         extinguisherKey = LoadKeyBinding("QuestPlayer.Extinguisher", KeyCode.F);
     }
 
+    public bool IsDesktopMode => isDesktopMode;
+
+    public string GetDesktopQuestControlsHint()
+    {
+        return "・" + moveForwardKey + "/" + moveLeftKey + "/" + moveBackwardKey
+            + "/" + moveRightKey + "キー:移動 / 右マウスボタン＋マウス:視点操作\n"
+            + "・左クリック:操作・取得 / 空き場所をクリック:アイテムを置く\n"
+            + "・" + grabKey + "長押し:正面のアイテムを持つ・離す / "
+            + extinguisherKey + "長押し:消火";
+    }
+
     private static KeyCode LoadKeyBinding(string preference, KeyCode defaultKey)
     {
         int savedKey = PlayerPrefs.GetInt(preference, (int)defaultKey);
