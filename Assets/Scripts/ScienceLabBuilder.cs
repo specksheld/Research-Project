@@ -54,7 +54,7 @@ public sealed class ScienceLabBuilder : MonoBehaviour
         CreateCube(room, "Back wall", new Vector3(0f, 1.6f, 6f), new Vector3(14f, 3.2f, 0.2f), wall);
         CreateCube(room, "Back wall baseboard", new Vector3(0f, 0.16f, 5.87f), new Vector3(13.8f, 0.32f, 0.08f), trim);
 
-        CreateSchoolCorridor(room, corridorFloor, corridorGrout, corridorWall, corridorTrim, noticeBoard, noticePaper, classroomDoor, lightPanel);
+        CreateSchoolCorridor(room, corridorFloor, corridorGrout, corridorWall, corridorTrim, glass, metal, noticeBoard, noticePaper, classroomDoor, lightPanel);
         CreateWindows(room, glass, trim);
         CreateBlackboard(room, board, chalk, trim);
         CreateCabinets(room, cabinet, metal);
@@ -74,7 +74,7 @@ public sealed class ScienceLabBuilder : MonoBehaviour
         }
     }
 
-    private void CreateSchoolCorridor(Transform room, Material floor, Material grout, Material wall, Material trim, Material board, Material paper, Material door, Material light)
+    private void CreateSchoolCorridor(Transform room, Material floor, Material grout, Material wall, Material trim, Material glass, Material metal, Material board, Material paper, Material door, Material light)
     {
         CreateCube(room, "School hallway floor", new Vector3(0f, -0.12f, -10.5f), new Vector3(14f, 0.24f, 9f), floor);
         for (int i = -3; i <= 3; i++)
