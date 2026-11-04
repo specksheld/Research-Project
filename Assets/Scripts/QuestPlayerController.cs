@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.SpatialTracking;
 using UnityEngine.XR;
@@ -6,6 +7,15 @@ using UnityEngine.XR;
 [RequireComponent(typeof(CharacterController))]
 public sealed class QuestPlayerController : MonoBehaviour
 {
+    private static readonly string[] GrabbableItemNames =
+    {
+        "Graduated beaker",
+        "Round flask",
+        "Amber sample bottle",
+        "Test tube",
+        "Fire extinguisher"
+    };
+
     [SerializeField] private Camera playerCamera;
     [SerializeField] private Transform cameraOffset;
     [SerializeField] private Transform leftHand;
@@ -18,6 +28,7 @@ public sealed class QuestPlayerController : MonoBehaviour
     [SerializeField] private float snapTurnAngle = 35f;
     [SerializeField] private float interactionDistance = 3f;
     [SerializeField] private float desktopLookSensitivity = 2f;
+    [SerializeField] private float grabRadius = 0.18f;
 
     private CharacterController characterController;
     private TrackedPoseDriver trackedPoseDriver;
@@ -34,6 +45,14 @@ public sealed class QuestPlayerController : MonoBehaviour
     private bool isDesktopMode;
     private bool leftTriggerWasPressed;
     private bool rightTriggerWasPressed;
+    private bool leftGripWasPressed;
+    private bool rightGripWasPressed;
+    private QuestGrabbable leftHeldObject;
+    private QuestGrabbable rightHeldObject;
+    private Vector3 previousLeftHandPosition;
+    private Vector3 previousRightHandPosition;
+    private Vector3 leftHandVelocity;
+    private Vector3 rightHandVelocity;
 
     private void Awake()
     {
@@ -70,6 +89,7 @@ public sealed class QuestPlayerController : MonoBehaviour
         }
 
         SetDesktopMode(Application.isEditor && !XRSettings.isDeviceActive);
+        RegisterSceneGrabbables();
         caramelCandyTutorial = GetComponent<CaramelCandyTutorial>();
         if (caramelCandyTutorial == null)
         {
@@ -95,9 +115,23 @@ public sealed class QuestPlayerController : MonoBehaviour
         if (isDesktopMode)
         {
             UpdateDesktopLook();
+            UpdateDesktopHands();
+            UpdateHandVelocity(leftHand, ref previousLeftHandPosition, ref leftHandVelocity);
             if (Input.GetMouseButtonDown(0) && playerCamera != null)
             {
                 TryInteract(playerCamera.ScreenPointToRay(Input.mousePosition), null);
+            }
+
+            if (Input.GetKeyDown(KeyCode.E) && playerCamera != null)
+            {
+                leftHeldObject = TryGrabFromRay(
+                    new Ray(playerCamera.transform.position, playerCamera.transform.forward),
+                    leftHand);
+            }
+
+            if (Input.GetKeyUp(KeyCode.E))
+            {
+                ReleaseHeldObject(ref leftHeldObject, leftHandVelocity);
             }
 
             UpdateMovement(
@@ -113,6 +147,8 @@ public sealed class QuestPlayerController : MonoBehaviour
 
         UpdateTrackedHand(leftController, leftHand, leftShoulder, leftUpperArm, leftForearm, true);
         UpdateTrackedHand(rightController, rightHand, rightShoulder, rightUpperArm, rightForearm, false);
+        UpdateHandVelocity(leftHand, ref previousLeftHandPosition, ref leftHandVelocity);
+        UpdateHandVelocity(rightHand, ref previousRightHandPosition, ref rightHandVelocity);
         Vector2 movementInput = Vector2.zero;
         Vector2 turnInput = Vector2.zero;
         leftController.TryGetFeatureValue(CommonUsages.primary2DAxis, out movementInput);
@@ -210,6 +246,32 @@ public sealed class QuestPlayerController : MonoBehaviour
         playerCamera.transform.localRotation = Quaternion.Euler(desktopPitch, 0f, 0f);
     }
 
+    private void UpdateDesktopHands()
+    {
+        if (playerCamera == null)
+        {
+            return;
+        }
+
+        Quaternion handRotation = playerCamera.transform.rotation;
+        Vector3 handPosition = playerCamera.transform.position
+            + playerCamera.transform.forward * 0.4f
+            - playerCamera.transform.up * 0.18f;
+        if (leftHand != null)
+        {
+            leftHand.SetPositionAndRotation(
+                handPosition - playerCamera.transform.right * 0.18f,
+                handRotation);
+        }
+
+        if (rightHand != null)
+        {
+            rightHand.SetPositionAndRotation(
+                handPosition + playerCamera.transform.right * 0.18f,
+                handRotation);
+        }
+    }
+
     private static void UpdateTrackedHand(
         InputDevice device,
         Transform hand,
@@ -230,8 +292,15 @@ public sealed class QuestPlayerController : MonoBehaviour
 
         if (device.isValid)
         {
-            device.TryGetFeatureValue(CommonUsages.devicePosition, out handPosition);
-            device.TryGetFeatureValue(CommonUsages.deviceRotation, out handRotation);
+            if (device.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 trackedPosition))
+            {
+                handPosition = trackedPosition;
+            }
+
+            if (device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion trackedRotation))
+            {
+                handRotation = trackedRotation;
+            }
         }
 
         hand.localPosition = handPosition;
@@ -287,6 +356,8 @@ public sealed class QuestPlayerController : MonoBehaviour
     {
         bool leftPressed = IsTriggerPressed(leftController);
         bool rightPressed = IsTriggerPressed(rightController);
+        bool leftGripPressed = IsGripPressed(leftController);
+        bool rightGripPressed = IsGripPressed(rightController);
 
         if (leftPressed && !leftTriggerWasPressed)
         {
@@ -298,8 +369,28 @@ public sealed class QuestPlayerController : MonoBehaviour
             TryInteract(rightHand);
         }
 
+        if (leftGripPressed && !leftGripWasPressed)
+        {
+            leftHeldObject = TryGrabNearby(leftHand);
+        }
+        else if (!leftGripPressed && leftGripWasPressed)
+        {
+            ReleaseHeldObject(ref leftHeldObject, leftHandVelocity);
+        }
+
+        if (rightGripPressed && !rightGripWasPressed)
+        {
+            rightHeldObject = TryGrabNearby(rightHand);
+        }
+        else if (!rightGripPressed && rightGripWasPressed)
+        {
+            ReleaseHeldObject(ref rightHeldObject, rightHandVelocity);
+        }
+
         leftTriggerWasPressed = leftPressed;
         rightTriggerWasPressed = rightPressed;
+        leftGripWasPressed = leftGripPressed;
+        rightGripWasPressed = rightGripPressed;
     }
 
     private void KeepCameraInsideCharacterController()
@@ -352,6 +443,20 @@ public sealed class QuestPlayerController : MonoBehaviour
         return buttonPressed || axisPressed;
     }
 
+    private static bool IsGripPressed(InputDevice device)
+    {
+        if (!device.isValid)
+        {
+            return false;
+        }
+
+        bool buttonPressed = device.TryGetFeatureValue(CommonUsages.gripButton, out bool buttonValue)
+            && buttonValue;
+        bool axisPressed = device.TryGetFeatureValue(CommonUsages.grip, out float gripValue)
+            && gripValue > 0.55f;
+        return buttonPressed || axisPressed;
+    }
+
     private void TryInteract(Transform hand)
     {
         if (hand == null)
@@ -380,6 +485,122 @@ public sealed class QuestPlayerController : MonoBehaviour
         if (panel != null)
         {
             panel.Toggle();
+        }
+    }
+
+    private QuestGrabbable TryGrabNearby(Transform hand)
+    {
+        if (hand == null)
+        {
+            return null;
+        }
+
+        Collider[] nearbyColliders = Physics.OverlapSphere(
+            hand.position,
+            grabRadius,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore);
+        QuestGrabbable nearest = null;
+        float nearestDistance = float.PositiveInfinity;
+        foreach (Collider nearbyCollider in nearbyColliders)
+        {
+            if (nearbyCollider.transform.IsChildOf(transform))
+            {
+                continue;
+            }
+
+            QuestGrabbable candidate = nearbyCollider.GetComponentInParent<QuestGrabbable>();
+            if (candidate == null || candidate.IsHeld)
+            {
+                continue;
+            }
+
+            float distance = (nearbyCollider.ClosestPoint(hand.position) - hand.position).sqrMagnitude;
+            if (distance < nearestDistance)
+            {
+                nearest = candidate;
+                nearestDistance = distance;
+            }
+        }
+
+        if (nearest != null && nearest.TryGrab(hand))
+        {
+            return nearest;
+        }
+
+        return null;
+    }
+
+    private QuestGrabbable TryGrabFromRay(Ray ray, Transform hand)
+    {
+        if (!Physics.Raycast(ray, out RaycastHit hit, interactionDistance))
+        {
+            return null;
+        }
+
+        QuestGrabbable grabbable = hit.collider.GetComponentInParent<QuestGrabbable>();
+        if (grabbable == null || !grabbable.TryGrab(hand))
+        {
+            return null;
+        }
+
+        grabbable.transform.localPosition = new Vector3(0f, -0.02f, 0.18f);
+        grabbable.transform.localRotation = Quaternion.identity;
+        return grabbable;
+    }
+
+    private static void ReleaseHeldObject(ref QuestGrabbable heldObject, Vector3 handVelocity)
+    {
+        if (heldObject != null)
+        {
+            heldObject.Release(handVelocity);
+            heldObject = null;
+        }
+    }
+
+    private static void UpdateHandVelocity(
+        Transform hand,
+        ref Vector3 previousPosition,
+        ref Vector3 velocity)
+    {
+        if (hand == null)
+        {
+            velocity = Vector3.zero;
+            return;
+        }
+
+        Vector3 currentPosition = hand.position;
+        velocity = (currentPosition - previousPosition) / Mathf.Max(Time.deltaTime, 0.0001f);
+        velocity = Vector3.ClampMagnitude(velocity, 8f);
+        previousPosition = currentPosition;
+    }
+
+    private static void RegisterSceneGrabbables()
+    {
+        Transform[] sceneTransforms = FindObjectsOfType<Transform>();
+        foreach (Transform item in sceneTransforms)
+        {
+            if (Array.IndexOf(GrabbableItemNames, item.name) < 0
+                || item.GetComponent<QuestGrabbable>() != null)
+            {
+                continue;
+            }
+
+            if (item.GetComponent<Collider>() == null)
+            {
+                if (item.name == "Ladle")
+                {
+                    item.gameObject.AddComponent<BoxCollider>().size =
+                        new Vector3(0.18f, 0.45f, 0.18f);
+                }
+                else
+                {
+                    item.gameObject.AddComponent<CapsuleCollider>();
+                }
+            }
+
+            QuestGrabbable grabbable = item.gameObject.AddComponent<QuestGrabbable>();
+            grabbable.Configure(item.name == "Fire extinguisher" ? 0.8f : 0.25f);
         }
     }
 

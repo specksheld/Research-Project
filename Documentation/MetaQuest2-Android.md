@@ -43,7 +43,12 @@ ARM64, IL2CPP, and Android API 29 or later.
 - Keyboard F5: switch between first-person and third-person views.
 - Trigger: point either controller at a door or window and press to open or
   close it.
+- Grip: hold a nearby beaker, flask, test tube, or other experiment item; release
+  the grip to drop or throw it.
+- Trigger: interact with quest targets and panels.
 - The player's hands follow the tracked Quest 2 controllers.
+- In the Unity Editor, press **E** to pick up the item in the center of the view
+  and release **E** to drop or throw it.
 
 If the controller profile is not listed, first check **Window > Package
 Management > Package Manager > In Project** for **XR Plug-in Management** and
@@ -53,6 +58,4 @@ resolves `Packages/manifest.json`; the profile cannot appear until OpenXR is
 installed and the editor has refreshed its settings.
 
 The Android application ID is `com.researchproject.sciencelab`; change it to a
-unique ID before publishing. The existing door and window click handlers are
-mouse-based, so controller ray interaction will need to be added before those
-controls can be operated with Quest controllers.
+unique ID before publishing.
