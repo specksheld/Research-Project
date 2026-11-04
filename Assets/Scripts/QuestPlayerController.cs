@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.SpatialTracking;
+using UnityEngine.UI;
 using UnityEngine.XR;
 
 [DisallowMultipleComponent]
@@ -16,6 +17,8 @@ public sealed class QuestPlayerController : MonoBehaviour
         "Fire extinguisher"
     };
 
+    private const float PickupNotificationDuration = 2.4f;
+
     [SerializeField] private Camera playerCamera;
     [SerializeField] private Transform cameraOffset;
     [SerializeField] private Transform leftHand;
@@ -24,7 +27,7 @@ public sealed class QuestPlayerController : MonoBehaviour
     [SerializeField] private Transform leftForearm;
     [SerializeField] private Transform rightUpperArm;
     [SerializeField] private Transform rightForearm;
-    [SerializeField] private float moveSpeed = 1.5f;
+    [SerializeField] private float moveSpeed = 2.5f;
     [SerializeField] private float snapTurnAngle = 35f;
     [SerializeField] private float interactionDistance = 3f;
     [SerializeField] private float desktopLookSensitivity = 2f;
@@ -53,6 +56,10 @@ public sealed class QuestPlayerController : MonoBehaviour
     private Vector3 previousRightHandPosition;
     private Vector3 leftHandVelocity;
     private Vector3 rightHandVelocity;
+    private bool desktopCursorLocked;
+    private Text pickupNotificationLabel;
+    private CanvasGroup pickupNotificationCanvasGroup;
+    private float pickupNotificationHideAt;
 
     private void Awake()
     {
@@ -70,6 +77,7 @@ public sealed class QuestPlayerController : MonoBehaviour
     private void OnDisable()
     {
         Application.onBeforeRender -= KeepCameraInsideCharacterController;
+        SetDesktopCursorLocked(false);
     }
 
     private void Start()
@@ -89,6 +97,7 @@ public sealed class QuestPlayerController : MonoBehaviour
         }
 
         SetDesktopMode(Application.isEditor && !XRSettings.isDeviceActive);
+        CreatePickupNotification();
         RegisterSceneGrabbables();
         caramelCandyTutorial = GetComponent<CaramelCandyTutorial>();
         if (caramelCandyTutorial == null)
@@ -101,6 +110,8 @@ public sealed class QuestPlayerController : MonoBehaviour
 
     private void Update()
     {
+        UpdatePickupNotification();
+
         if (Input.GetKeyDown(KeyCode.F5))
         {
             SetThirdPersonView(!isThirdPerson);
@@ -114,17 +125,28 @@ public sealed class QuestPlayerController : MonoBehaviour
 
         if (isDesktopMode)
         {
+            SetDesktopCursorLocked(Input.GetMouseButton(1));
             UpdateDesktopLook();
             UpdateDesktopHands();
             UpdateHandVelocity(leftHand, ref previousLeftHandPosition, ref leftHandVelocity);
             if (Input.GetMouseButtonDown(0) && playerCamera != null)
             {
-                QuestGrabbable interactedObject = TryInteract(
-                    playerCamera.ScreenPointToRay(Input.mousePosition),
-                    leftHand);
+                Ray mouseRay = playerCamera.ScreenPointToRay(Input.mousePosition);
+                QuestGrabbable interactedObject = TryInteract(mouseRay, leftHand);
+                if (interactedObject == null)
+                {
+                    interactedObject = TryGrabFromRay(mouseRay, leftHand);
+                }
+
                 if (interactedObject != null)
                 {
                     leftHeldObject = interactedObject;
+                }
+                else if (leftHeldObject != null
+                    && !Input.GetKey(KeyCode.E)
+                    && ShouldReleaseHeldObjectOnDesktopClick(mouseRay))
+                {
+                    ReleaseHeldObject(ref leftHeldObject, leftHandVelocity);
                 }
             }
 
@@ -135,7 +157,7 @@ public sealed class QuestPlayerController : MonoBehaviour
                     leftHand);
             }
 
-            if (Input.GetKeyUp(KeyCode.E))
+            if (Input.GetKeyUp(KeyCode.E) && !Input.GetMouseButton(0))
             {
                 ReleaseHeldObject(ref leftHeldObject, leftHandVelocity);
             }
@@ -210,6 +232,7 @@ public sealed class QuestPlayerController : MonoBehaviour
     private void SetDesktopMode(bool enabled)
     {
         isDesktopMode = enabled;
+        SetDesktopCursorLocked(false);
         if (playerCamera == null)
         {
             return;
@@ -232,6 +255,18 @@ public sealed class QuestPlayerController : MonoBehaviour
         {
             playerCamera.transform.localRotation = Quaternion.identity;
         }
+    }
+
+    private void SetDesktopCursorLocked(bool locked)
+    {
+        if (desktopCursorLocked == locked)
+        {
+            return;
+        }
+
+        desktopCursorLocked = locked;
+        Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
+        Cursor.visible = !locked;
     }
 
     private void UpdateDesktopLook()
@@ -506,11 +541,17 @@ public sealed class QuestPlayerController : MonoBehaviour
         if (questTarget != null)
         {
             QuestGrabbable grabbable = hit.collider.GetComponentInParent<QuestGrabbable>();
+            bool pickedUp = false;
             if (hand != null && grabbable != null)
             {
-                if (!grabbable.IsHeld && !grabbable.TryGrab(hand))
+                if (!grabbable.IsHeld)
                 {
-                    return null;
+                    if (!grabbable.TryGrab(hand))
+                    {
+                        return null;
+                    }
+
+                    pickedUp = true;
                 }
 
                 if (grabbable.IsHeldBy(hand))
@@ -522,6 +563,11 @@ public sealed class QuestPlayerController : MonoBehaviour
                 {
                     return null;
                 }
+            }
+
+            if (pickedUp)
+            {
+                ShowPickupNotification(grabbable);
             }
 
             questTarget.Interact(hand);
@@ -574,6 +620,7 @@ public sealed class QuestPlayerController : MonoBehaviour
 
         if (nearest != null && nearest.TryGrab(hand))
         {
+            ShowPickupNotification(nearest);
             CaramelCandyQuestTarget questTarget = nearest.GetComponent<CaramelCandyQuestTarget>();
             if (questTarget != null)
             {
@@ -601,6 +648,7 @@ public sealed class QuestPlayerController : MonoBehaviour
 
         grabbable.transform.localPosition = new Vector3(0f, -0.02f, 0.18f);
         grabbable.transform.localRotation = Quaternion.identity;
+        ShowPickupNotification(grabbable);
         CaramelCandyQuestTarget questTarget = grabbable.GetComponent<CaramelCandyQuestTarget>();
         if (questTarget != null)
         {
@@ -608,6 +656,133 @@ public sealed class QuestPlayerController : MonoBehaviour
         }
 
         return grabbable;
+    }
+
+    private bool ShouldReleaseHeldObjectOnDesktopClick(Ray ray)
+    {
+        if (!Physics.Raycast(ray, out RaycastHit hit, interactionDistance))
+        {
+            return true;
+        }
+
+        return hit.collider.GetComponentInParent<QuestGrabbable>() == null
+            && hit.collider.GetComponentInParent<CaramelCandyQuestTarget>() == null
+            && hit.collider.GetComponentInParent<OperablePanel>() == null;
+    }
+
+    private void CreatePickupNotification()
+    {
+        GameObject canvasObject = new GameObject(
+            "Pickup notification HUD",
+            typeof(RectTransform),
+            typeof(Canvas),
+            typeof(CanvasScaler));
+        Canvas canvas = canvasObject.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 30;
+
+        CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        GameObject panel = new GameObject(
+            "Pickup notification background",
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(Image),
+            typeof(CanvasGroup));
+        RectTransform panelTransform = panel.GetComponent<RectTransform>();
+        panelTransform.SetParent(canvasObject.transform, false);
+        panelTransform.anchorMin = new Vector2(0.5f, 0f);
+        panelTransform.anchorMax = new Vector2(0.5f, 0f);
+        panelTransform.pivot = new Vector2(0.5f, 0f);
+        panelTransform.anchoredPosition = new Vector2(0f, 72f);
+        panelTransform.sizeDelta = new Vector2(500f, 72f);
+        Image background = panel.GetComponent<Image>();
+        background.color = new Color(0.055f, 0.11f, 0.105f, 0.92f);
+        background.raycastTarget = false;
+
+        pickupNotificationCanvasGroup = panel.GetComponent<CanvasGroup>();
+        pickupNotificationCanvasGroup.alpha = 0f;
+        pickupNotificationLabel = CreatePickupNotificationLabel(panelTransform);
+    }
+
+    private static Text CreatePickupNotificationLabel(Transform parent)
+    {
+        GameObject labelObject = new GameObject(
+            "Pickup notification text",
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(Text));
+        RectTransform labelTransform = labelObject.GetComponent<RectTransform>();
+        labelTransform.SetParent(parent, false);
+        labelTransform.anchorMin = Vector2.zero;
+        labelTransform.anchorMax = Vector2.one;
+        labelTransform.offsetMin = new Vector2(16f, 8f);
+        labelTransform.offsetMax = new Vector2(-16f, -8f);
+
+        Text label = labelObject.GetComponent<Text>();
+        label.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        label.fontSize = 26;
+        label.alignment = TextAnchor.MiddleCenter;
+        label.color = Color.white;
+        label.raycastTarget = false;
+        return label;
+    }
+
+    private void ShowPickupNotification(QuestGrabbable grabbable)
+    {
+        if (grabbable == null || pickupNotificationLabel == null)
+        {
+            return;
+        }
+
+        pickupNotificationLabel.text = "取得：" + GetDisplayItemName(grabbable.gameObject.name);
+        pickupNotificationHideAt = Time.unscaledTime + PickupNotificationDuration;
+        pickupNotificationCanvasGroup.alpha = 1f;
+    }
+
+    private void UpdatePickupNotification()
+    {
+        if (pickupNotificationCanvasGroup == null || pickupNotificationCanvasGroup.alpha <= 0f)
+        {
+            return;
+        }
+
+        float remaining = pickupNotificationHideAt - Time.unscaledTime;
+        pickupNotificationCanvasGroup.alpha = remaining > 0.4f
+            ? 1f
+            : Mathf.Clamp01(remaining / 0.4f);
+    }
+
+    private static string GetDisplayItemName(string itemName)
+    {
+        switch (itemName)
+        {
+            case "Sodium bicarbonate jar":
+                return "炭酸水素ナトリウム";
+            case "Ladle":
+                return "お玉";
+            case "Sugar jar":
+                return "砂糖";
+            case "Water flask":
+                return "水差し";
+            case "Sugar and water pot":
+                return "鍋";
+            case "Graduated beaker":
+                return "メスシリンダー";
+            case "Round flask":
+                return "丸底フラスコ";
+            case "Amber sample bottle":
+                return "褐色試薬瓶";
+            case "Test tube":
+                return "試験管";
+            case "Fire extinguisher":
+                return "消火器";
+            default:
+                return itemName;
+        }
     }
 
     private static void ReleaseHeldObject(ref QuestGrabbable heldObject, Vector3 handVelocity)

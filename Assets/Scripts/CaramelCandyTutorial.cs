@@ -21,6 +21,8 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         "冷まして、カルメ焼きの断面を観察する"
     };
 
+    private const float StepMarkerHeight = 0.42f;
+    private const float StepMarkerBobAmount = 0.06f;
     private const float InitialSugar = 0.24f;
     private const float InitialWater = 0.65f;
     private const float InitialBicarbonate = 0.18f;
@@ -35,6 +37,10 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private Camera playerCamera;
     private Text instructionLabel;
     private int currentStep;
+    private readonly Transform[] stepTargets = new Transform[11];
+    private readonly Collider[] stepTargetColliders = new Collider[11];
+    private Transform stepMarker;
+    private Material stepMarkerMaterial;
     private Transform sodiumBicarbonate;
     private Transform ladle;
     private QuestGrabbable sugarContainer;
@@ -121,6 +127,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             storageTrimMaterial,
             toolMaterial);
         CreateQuestDisplay();
+        CreateStepMarker();
         CreateShelfItems();
         CreateExperimentStation();
         CreateSugarContainer();
@@ -132,6 +139,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     {
         UpdatePouring();
         UpdateHeating();
+        UpdateStepMarker();
     }
 
     public void TryAdvance(int targetStepIndex, Transform hand)
@@ -338,6 +346,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
                 i);
         }
         sodiumBicarbonate = jar.transform;
+        SetStepTarget(0, jar.transform);
         jar.AddComponent<QuestGrabbable>().Configure(0.25f);
         sodiumTarget = jar.AddComponent<CaramelCandyQuestTarget>();
         sodiumTarget.Configure(this, 0);
@@ -352,6 +361,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             new Vector3(0f, -0.07f, 0f), new Vector3(0.16f, 0.055f, 0.12f), toolMaterial);
         ladle = ladleObject.transform;
         ladleObject.AddComponent<BoxCollider>().size = new Vector3(0.18f, 0.45f, 0.18f);
+        SetStepTarget(1, ladle);
         ladleObject.AddComponent<QuestGrabbable>().Configure(0.15f);
         ladleTarget = ladleObject.AddComponent<CaramelCandyQuestTarget>();
         ladleTarget.Configure(this, 1);
@@ -366,6 +376,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         if (worktop != null)
         {
             worktop.AddComponent<CaramelCandyQuestTarget>().Configure(this, 2);
+            SetStepTarget(2, worktop.transform);
         }
 
         CreateHeatingStation();
@@ -983,7 +994,100 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         targetObject.transform.localScale = scale;
         targetObject.GetComponent<MeshRenderer>().sharedMaterial = material;
         targetObject.AddComponent<CaramelCandyQuestTarget>().Configure(this, targetStepIndex);
+        SetStepTarget(targetStepIndex, targetObject.transform);
         return targetObject;
+    }
+
+    private void SetStepTarget(int stepIndex, Transform target)
+    {
+        if (stepIndex < 0 || stepIndex >= stepTargets.Length)
+        {
+            return;
+        }
+
+        stepTargets[stepIndex] = target;
+        stepTargetColliders[stepIndex] = target == null ? null : target.GetComponent<Collider>();
+    }
+
+    private void CreateStepMarker()
+    {
+        stepMarkerMaterial = CreateMaterial(new Color32(255, 195, 55, 255), 0.72f);
+        if (stepMarkerMaterial.HasProperty("_EmissionColor"))
+        {
+            stepMarkerMaterial.SetColor("_EmissionColor", new Color32(255, 145, 22, 255));
+            stepMarkerMaterial.EnableKeyword("_EMISSION");
+        }
+
+        stepMarker = new GameObject("Caramel candy next step marker").transform;
+
+        GameObject shaft = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        shaft.name = "Marker arrow shaft";
+        shaft.transform.SetParent(stepMarker, false);
+        shaft.transform.localPosition = new Vector3(0f, 0.11f, 0f);
+        shaft.transform.localScale = new Vector3(0.045f, 0.12f, 0.045f);
+        shaft.GetComponent<MeshRenderer>().sharedMaterial = stepMarkerMaterial;
+        Object.Destroy(shaft.GetComponent<Collider>());
+
+        GameObject arrowHead = new GameObject("Marker arrow head");
+        arrowHead.transform.SetParent(stepMarker, false);
+        arrowHead.transform.localPosition = new Vector3(0f, -0.01f, 0f);
+        arrowHead.AddComponent<MeshFilter>().sharedMesh = CreateStepMarkerArrowMesh();
+        arrowHead.AddComponent<MeshRenderer>().sharedMaterial = stepMarkerMaterial;
+    }
+
+    private void UpdateStepMarker()
+    {
+        if (stepMarker == null)
+        {
+            return;
+        }
+
+        if (currentStep >= stepTargets.Length)
+        {
+            stepMarker.gameObject.SetActive(false);
+            return;
+        }
+
+        Transform target = stepTargets[currentStep];
+        Collider targetCollider = stepTargetColliders[currentStep];
+        if (target == null || targetCollider == null || !target.gameObject.activeInHierarchy)
+        {
+            stepMarker.gameObject.SetActive(false);
+            return;
+        }
+
+        stepMarker.gameObject.SetActive(true);
+        Bounds bounds = targetCollider.bounds;
+        float bob = Mathf.Sin(Time.time * 2.8f) * StepMarkerBobAmount;
+        stepMarker.position = new Vector3(
+            bounds.center.x,
+            bounds.max.y + StepMarkerHeight + bob,
+            bounds.center.z);
+        stepMarker.rotation = Quaternion.Euler(0f, Time.time * 35f, 0f);
+    }
+
+    private static Mesh CreateStepMarkerArrowMesh()
+    {
+        Mesh mesh = new Mesh();
+        mesh.name = "Downward tutorial marker arrow";
+        mesh.vertices = new[]
+        {
+            new Vector3(-0.13f, 0.06f, -0.13f),
+            new Vector3(0.13f, 0.06f, -0.13f),
+            new Vector3(0.13f, 0.06f, 0.13f),
+            new Vector3(-0.13f, 0.06f, 0.13f),
+            new Vector3(0f, -0.16f, 0f)
+        };
+        mesh.triangles = new[]
+        {
+            0, 4, 1,
+            1, 4, 2,
+            2, 4, 3,
+            3, 4, 0
+        };
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
     }
 
     private static GameObject CreateBoxPart(

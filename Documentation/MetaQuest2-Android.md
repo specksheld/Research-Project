@@ -45,12 +45,19 @@ ARM64, IL2CPP, and Android API 29 or later.
   close it.
 - Grip: hold a nearby beaker, flask, test tube, or other experiment item; release
   the grip to drop or throw it.
+- When an item is picked up, its name briefly appears at the bottom of the
+  screen.
 - Trigger: interact with quest targets and panels.
 - The player's hands follow the tracked Quest 2 controllers.
 - The caramel candy tutorial creates an adjoining material store through the
   right side of the lab; the **NaHCO3** jar is on its labeled shelf.
 - In the Unity Editor, press **E** to pick up the item in the center of the view
-  and release **E** to drop or throw it.
+- Use **WASD** to move, hold the right mouse button and move the mouse to look
+  around, and left-click quest targets to interact. Left-click ordinary items
+  to pick them up; click an empty surface to put the held item down.
+- Alternatively, hold **E** to pick up the item at the center of the view and
+  release **E** to drop it. While looking around with the right mouse button,
+  the cursor is locked to the center of the view.
 
 If the controller profile is not listed, first check **Window > Package
 Management > Package Manager > In Project** for **XR Plug-in Management** and

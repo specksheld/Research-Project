@@ -6206,7 +6206,7 @@ MonoBehaviour:
   leftForearm: {fileID: 0}
   rightUpperArm: {fileID: 0}
   rightForearm: {fileID: 0}
-  moveSpeed: 1.5
+  moveSpeed: 2.5
   snapTurnAngle: 35
   interactionDistance: 3
   desktopLookSensitivity: 2
