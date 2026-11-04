@@ -22,6 +22,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private int currentStep;
     private Transform sodiumBicarbonate;
     private Transform ladle;
+    private Vector3 sodiumBicarbonateShelfPosition;
     private CaramelCandyQuestTarget sodiumTarget;
     private CaramelCandyQuestTarget ladleTarget;
     private Material shelfItemMaterial;
@@ -52,6 +53,21 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         toolMaterial = CreateMaterial(new Color32(183, 190, 182, 255));
         equipmentMaterial = CreateMaterial(new Color32(53, 65, 62, 255));
         candyMaterial = CreateMaterial(new Color32(196, 123, 55, 255));
+        Transform labRoot = GameObject.Find("Science Lab")?.transform;
+        if (labRoot == null)
+        {
+            Debug.LogError("Caramel candy tutorial requires the Science Lab room.");
+            enabled = false;
+            return;
+        }
+
+        Material storageWallMaterial = CreateMaterial(new Color32(213, 218, 210, 255));
+        Material storageTrimMaterial = CreateMaterial(new Color32(111, 130, 116, 255));
+        sodiumBicarbonateShelfPosition = CaramelCandyStorageRoom.Build(
+            labRoot,
+            storageWallMaterial,
+            storageTrimMaterial,
+            toolMaterial);
         CreateQuestDisplay();
         CreateShelfItems();
         CreateExperimentStation();
@@ -143,10 +159,11 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     {
         GameObject jar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         jar.name = "Sodium bicarbonate jar";
-        jar.transform.position = new Vector3(-0.45f, 1.06f, 3.78f);
+        jar.transform.position = sodiumBicarbonateShelfPosition;
         jar.transform.localScale = new Vector3(0.18f, 0.16f, 0.18f);
         jar.GetComponent<MeshRenderer>().sharedMaterial = shelfItemMaterial;
         sodiumBicarbonate = jar.transform;
+        jar.AddComponent<QuestGrabbable>().Configure(0.25f);
         sodiumTarget = jar.AddComponent<CaramelCandyQuestTarget>();
         sodiumTarget.Configure(this, 0);
 
@@ -159,6 +176,8 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             "Ladle scoop", ladleObject.transform,
             new Vector3(0f, -0.07f, 0f), new Vector3(0.16f, 0.055f, 0.12f), toolMaterial);
         ladle = ladleObject.transform;
+        ladleObject.AddComponent<BoxCollider>().size = new Vector3(0.18f, 0.45f, 0.18f);
+        ladleObject.AddComponent<QuestGrabbable>().Configure(0.15f);
         ladleTarget = ladleObject.AddComponent<CaramelCandyQuestTarget>();
         ladleTarget.Configure(this, 1);
     }
@@ -192,14 +211,22 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             return;
         }
 
-        foreach (Collider itemCollider in item.GetComponentsInChildren<Collider>())
+        QuestGrabbable grabbable = item.GetComponent<QuestGrabbable>();
+        if (grabbable == null)
         {
-            itemCollider.enabled = false;
+            foreach (Collider itemCollider in item.GetComponentsInChildren<Collider>())
+            {
+                itemCollider.enabled = false;
+            }
         }
 
         if (hand != null)
         {
-            item.SetParent(hand, false);
+            if (grabbable == null || !grabbable.IsHeldBy(hand))
+            {
+                item.SetParent(hand, false);
+            }
+
             item.localPosition = new Vector3(0f, -0.04f, 0.12f);
             item.localRotation = Quaternion.identity;
         }

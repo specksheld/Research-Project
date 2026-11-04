@@ -119,10 +119,16 @@ public sealed class QuestPlayerController : MonoBehaviour
             UpdateHandVelocity(leftHand, ref previousLeftHandPosition, ref leftHandVelocity);
             if (Input.GetMouseButtonDown(0) && playerCamera != null)
             {
-                TryInteract(playerCamera.ScreenPointToRay(Input.mousePosition), null);
+                QuestGrabbable interactedObject = TryInteract(
+                    playerCamera.ScreenPointToRay(Input.mousePosition),
+                    leftHand);
+                if (interactedObject != null)
+                {
+                    leftHeldObject = interactedObject;
+                }
             }
 
-            if (Input.GetKeyDown(KeyCode.E) && playerCamera != null)
+            if (leftHeldObject == null && Input.GetKeyDown(KeyCode.E) && playerCamera != null)
             {
                 leftHeldObject = TryGrabFromRay(
                     new Ray(playerCamera.transform.position, playerCamera.transform.forward),
@@ -361,17 +367,32 @@ public sealed class QuestPlayerController : MonoBehaviour
 
         if (leftPressed && !leftTriggerWasPressed)
         {
-            TryInteract(leftHand);
+            QuestGrabbable interactedObject = TryInteract(leftHand);
+            if (interactedObject != null)
+            {
+                leftHeldObject = interactedObject;
+            }
         }
 
         if (rightPressed && !rightTriggerWasPressed)
         {
-            TryInteract(rightHand);
+            QuestGrabbable interactedObject = TryInteract(rightHand);
+            if (interactedObject != null)
+            {
+                rightHeldObject = interactedObject;
+            }
         }
 
         if (leftGripPressed && !leftGripWasPressed)
         {
-            leftHeldObject = TryGrabNearby(leftHand);
+            if (leftHeldObject == null)
+            {
+                QuestGrabbable grabbedObject = TryGrabNearby(leftHand);
+                if (grabbedObject != null)
+                {
+                    leftHeldObject = grabbedObject;
+                }
+            }
         }
         else if (!leftGripPressed && leftGripWasPressed)
         {
@@ -380,7 +401,14 @@ public sealed class QuestPlayerController : MonoBehaviour
 
         if (rightGripPressed && !rightGripWasPressed)
         {
-            rightHeldObject = TryGrabNearby(rightHand);
+            if (rightHeldObject == null)
+            {
+                QuestGrabbable grabbedObject = TryGrabNearby(rightHand);
+                if (grabbedObject != null)
+                {
+                    rightHeldObject = grabbedObject;
+                }
+            }
         }
         else if (!rightGripPressed && rightGripWasPressed)
         {
@@ -457,28 +485,47 @@ public sealed class QuestPlayerController : MonoBehaviour
         return buttonPressed || axisPressed;
     }
 
-    private void TryInteract(Transform hand)
+    private QuestGrabbable TryInteract(Transform hand)
     {
         if (hand == null)
         {
-            return;
+            return null;
         }
 
-        TryInteract(new Ray(hand.position, hand.forward), hand);
+        return TryInteract(new Ray(hand.position, hand.forward), hand);
     }
 
-    private void TryInteract(Ray ray, Transform hand)
+    private QuestGrabbable TryInteract(Ray ray, Transform hand)
     {
         if (!Physics.Raycast(ray, out RaycastHit hit, interactionDistance))
         {
-            return;
+            return null;
         }
 
         CaramelCandyQuestTarget questTarget = hit.collider.GetComponentInParent<CaramelCandyQuestTarget>();
         if (questTarget != null)
         {
+            QuestGrabbable grabbable = hit.collider.GetComponentInParent<QuestGrabbable>();
+            if (hand != null && grabbable != null)
+            {
+                if (!grabbable.IsHeld && !grabbable.TryGrab(hand))
+                {
+                    return null;
+                }
+
+                if (grabbable.IsHeldBy(hand))
+                {
+                    grabbable.transform.localPosition = new Vector3(0f, -0.02f, 0.18f);
+                    grabbable.transform.localRotation = Quaternion.identity;
+                }
+                else
+                {
+                    return null;
+                }
+            }
+
             questTarget.Interact(hand);
-            return;
+            return grabbable != null && grabbable.IsHeldBy(hand) ? grabbable : null;
         }
 
         OperablePanel panel = hit.collider.GetComponentInParent<OperablePanel>();
@@ -486,6 +533,8 @@ public sealed class QuestPlayerController : MonoBehaviour
         {
             panel.Toggle();
         }
+
+        return null;
     }
 
     private QuestGrabbable TryGrabNearby(Transform hand)
@@ -525,6 +574,12 @@ public sealed class QuestPlayerController : MonoBehaviour
 
         if (nearest != null && nearest.TryGrab(hand))
         {
+            CaramelCandyQuestTarget questTarget = nearest.GetComponent<CaramelCandyQuestTarget>();
+            if (questTarget != null)
+            {
+                questTarget.Interact(hand);
+            }
+
             return nearest;
         }
 
@@ -546,6 +601,12 @@ public sealed class QuestPlayerController : MonoBehaviour
 
         grabbable.transform.localPosition = new Vector3(0f, -0.02f, 0.18f);
         grabbable.transform.localRotation = Quaternion.identity;
+        CaramelCandyQuestTarget questTarget = grabbable.GetComponent<CaramelCandyQuestTarget>();
+        if (questTarget != null)
+        {
+            questTarget.Interact(hand);
+        }
+
         return grabbable;
     }
 

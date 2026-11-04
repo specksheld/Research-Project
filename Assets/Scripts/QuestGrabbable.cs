@@ -12,6 +12,11 @@ public sealed class QuestGrabbable : MonoBehaviour
 
     public bool IsHeld => grabHand != null;
 
+    public bool IsHeldBy(Transform hand)
+    {
+        return hand != null && grabHand == hand;
+    }
+
     private void Awake()
     {
         body = GetComponent<Rigidbody>();
@@ -52,7 +57,11 @@ public sealed class QuestGrabbable : MonoBehaviour
             return;
         }
 
-        transform.SetParent(originalParent, true);
+        if (transform.parent == grabHand)
+        {
+            transform.SetParent(originalParent, true);
+        }
+
         grabHand = null;
         body.isKinematic = originalIsKinematic;
         body.useGravity = originalUsesGravity;

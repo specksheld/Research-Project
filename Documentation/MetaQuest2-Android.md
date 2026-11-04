@@ -47,6 +47,8 @@ ARM64, IL2CPP, and Android API 29 or later.
   the grip to drop or throw it.
 - Trigger: interact with quest targets and panels.
 - The player's hands follow the tracked Quest 2 controllers.
+- The caramel candy tutorial creates an adjoining material store through the
+  right side of the lab; the **NaHCO3** jar is on its labeled shelf.
 - In the Unity Editor, press **E** to pick up the item in the center of the view
   and release **E** to drop or throw it.
 
