@@ -23,6 +23,11 @@ public static class CaramelCandyStorageRoom
         Transform existingRoom = labRoot.Find("Caramel Candy Material Store");
         if (existingRoom != null)
         {
+            if (existingRoom.Find("Preparation worktop") == null)
+            {
+                BuildPreparationBench(existingRoom, shelfMaterial, trimMaterial);
+            }
+
             return SodiumBicarbonateShelfPosition;
         }
 
@@ -43,8 +48,45 @@ public static class CaramelCandyStorageRoom
         BuildConnectionWall(storageRoom, wallMaterial, trimMaterial);
         BuildRoomShell(storageRoom, wallMaterial, trimMaterial);
         BuildShelving(storageRoom, shelfMaterial, trimMaterial);
+        BuildPreparationBench(storageRoom, shelfMaterial, trimMaterial);
 
         return SodiumBicarbonateShelfPosition;
+    }
+
+    private static void BuildPreparationBench(
+        Transform parent,
+        Material benchMaterial,
+        Material trimMaterial)
+    {
+        const float centerX = 9.2f;
+        const float centerZ = 2.5f;
+        CreateBox(
+            "Preparation worktop",
+            parent,
+            new Vector3(centerX, 0.88f, centerZ),
+            new Vector3(3.8f, 0.16f, 1.8f),
+            benchMaterial);
+
+        for (int xSide = -1; xSide <= 1; xSide += 2)
+        {
+            for (int zSide = -1; zSide <= 1; zSide += 2)
+            {
+                CreateBox(
+                    "Preparation bench leg",
+                    parent,
+                    new Vector3(centerX + xSide * 1.65f, 0.44f, centerZ + zSide * 0.72f),
+                    new Vector3(0.12f, 0.88f, 0.12f),
+                    trimMaterial);
+            }
+        }
+
+        CreateBox(
+            "Preparation bench lower shelf",
+            parent,
+            new Vector3(centerX, 0.27f, centerZ),
+            new Vector3(3.55f, 0.08f, 1.55f),
+            benchMaterial,
+            false);
     }
 
     private static Vector3 SodiumBicarbonateShelfPosition =>

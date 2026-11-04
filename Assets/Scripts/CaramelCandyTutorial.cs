@@ -9,27 +9,44 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private readonly string[] instructions =
     {
         "棚から炭酸水素ナトリウムを取ってくる",
-        "棚からお玉を取ってくる",
-        "化学実験台まで戻る",
+        "作業台からお玉を取ってくる",
+        "作業台に材料と道具を揃える",
+        "砂糖を鍋に入れる",
         "水差しを傾けて鍋に水を注ぐ",
-        "鍋を加熱台に置いて、加熱を始める",
+        "材料を入れた鍋を加熱台に置く",
+        "加熱ボタンを押す",
         "シロップの色を見ながら加熱を止める",
         "炭酸水素ナトリウムを加える",
         "お玉で手早く混ぜる",
         "冷まして、カルメ焼きの断面を観察する"
     };
 
+    private const float InitialSugar = 0.24f;
+    private const float InitialWater = 0.65f;
+    private const float InitialBicarbonate = 0.18f;
+    private const float SugarRequired = 0.16f;
+    private const float WaterRequired = 0.35f;
+    private const float BicarbonateRequired = 0.1f;
+    private const float PrepStationZ = 2.5f;
+    private const float PotX = 8.15f;
+    private const float PotZ = PrepStationZ;
+    private static readonly Vector3 HeatingPosition = new Vector3(PotX, 1.15f, PotZ);
+
     private Camera playerCamera;
     private Text instructionLabel;
     private int currentStep;
     private Transform sodiumBicarbonate;
     private Transform ladle;
+    private QuestGrabbable sugarContainer;
     private QuestGrabbable waterContainer;
-    private Transform waterContainerSpout;
+    private Transform bicarbonatePowder;
+    private Transform bicarbonateCrystals;
+    private Transform sugarContainerPowder;
     private Transform bottleWaterSurface;
     private Transform pot;
     private Transform potLiquid;
-    private LineRenderer waterStream;
+    private LineRenderer ingredientStream;
+    private GameObject finishedCandy;
     private Vector3 sodiumBicarbonateShelfPosition;
     private CaramelCandyQuestTarget sodiumTarget;
     private CaramelCandyQuestTarget ladleTarget;
@@ -38,16 +55,25 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private Material candyMaterial;
     private Material potMaterial;
     private Material waterMaterial;
+    private Material sugarWaterMaterial;
     private Material syrupMaterial;
     private Material sugarMaterial;
     private Material bicarbonateMaterial;
     private Material foamMaterial;
+    private Material heaterGlowMaterial;
     private Transform sugarCrystals;
     private Transform bicarbonateSprinkle;
     private Transform foamBubbles;
     private Renderer liquidRenderer;
-    private float remainingWater = 0.65f;
+    private float remainingSugar = InitialSugar;
+    private float remainingWater = InitialWater;
+    private float remainingBicarbonate = InitialBicarbonate;
+    private float sugarInPot;
     private float potWaterAmount;
+    private float bicarbonateInPot;
+    private float mixtureReadyAt;
+    private bool isHeating;
+    private float heatingTime;
 
     public void Initialize(Camera cameraToTrack)
     {
@@ -73,10 +99,12 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         candyMaterial = CreateMaterial(new Color32(196, 123, 55, 255));
         potMaterial = CreateMaterial(new Color32(47, 54, 53, 255), 0.72f, 0.68f);
         waterMaterial = CreateTransparentMaterial(new Color32(171, 207, 204, 205), 0.9f);
+        sugarWaterMaterial = CreateMaterial(new Color32(233, 220, 180, 255), 0.82f);
         syrupMaterial = CreateMaterial(new Color32(226, 174, 77, 255), 0.92f, 0f);
         sugarMaterial = CreateMaterial(new Color32(246, 240, 218, 255), 0.24f, 0f);
         bicarbonateMaterial = CreateMaterial(new Color32(239, 238, 224, 255), 0.18f, 0f);
         foamMaterial = CreateMaterial(new Color32(250, 224, 167, 255), 0.88f, 0f);
+        heaterGlowMaterial = CreateMaterial(new Color32(88, 52, 43, 255), 0.8f);
         Transform labRoot = GameObject.Find("Science Lab")?.transform;
         if (labRoot == null)
         {
@@ -95,6 +123,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         CreateQuestDisplay();
         CreateShelfItems();
         CreateExperimentStation();
+        CreateSugarContainer();
         CreateWaterContainer();
         RefreshInstruction();
     }
@@ -102,6 +131,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private void LateUpdate()
     {
         UpdatePouring();
+        UpdateHeating();
     }
 
     public void TryAdvance(int targetStepIndex, Transform hand)
@@ -125,33 +155,86 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         }
         else if (currentStep == 3)
         {
-            if (potWaterAmount < 0.45f)
+            if (sugarInPot < SugarRequired)
             {
                 instructionLabel.text = "手順 4 / " + instructions.Length + "\n"
+                    + instructions[currentStep] + "\n砂糖の瓶を鍋の上で傾けてください";
+                return;
+            }
+
+        }
+        else if (currentStep == 4)
+        {
+            if (potWaterAmount < WaterRequired)
+            {
+                instructionLabel.text = "手順 5 / " + instructions.Length + "\n"
                     + instructions[currentStep] + "\n鍋の上で水差しを傾けてください";
                 return;
             }
 
             PrepareSugarAndWater();
         }
-        else if (currentStep == 4)
-        {
-            HeatSyrup();
-        }
         else if (currentStep == 5)
         {
-            StopHeating();
+            if (sugarInPot < SugarRequired || potWaterAmount < WaterRequired)
+            {
+                instructionLabel.text = "砂糖と水を鍋に入れてから加熱台へ運んでください";
+                return;
+            }
+
+            if (Vector3.Distance(pot.position, HeatingPosition) > 0.3f)
+            {
+                instructionLabel.text = "手順 6 / " + instructions.Length + "\n"
+                    + instructions[currentStep] + "\n材料を入れた鍋を加熱台に置いてください";
+                return;
+            }
         }
         else if (currentStep == 6)
         {
-            AddBicarbonate();
+            if (sugarInPot < SugarRequired || potWaterAmount < WaterRequired)
+            {
+                instructionLabel.text = "砂糖と水を鍋に入れてから加熱してください";
+                return;
+            }
+
+            HeatSyrup();
         }
         else if (currentStep == 7)
         {
-            StirMixture();
+            StopHeating();
         }
         else if (currentStep == 8)
         {
+            if (bicarbonateInPot < BicarbonateRequired)
+            {
+                instructionLabel.text = "手順 9 / " + instructions.Length + "\n"
+                    + instructions[currentStep] + "\n瓶を鍋の上で傾けてください";
+                return;
+            }
+
+            AddBicarbonate();
+        }
+        else if (currentStep == 9)
+        {
+            if (hand == null
+                || ladle == null
+                || Vector3.Distance(ladle.TransformPoint(new Vector3(0f, -0.07f, 0f)), pot.position) > 0.42f)
+            {
+                instructionLabel.text = "手順 10 / " + instructions.Length + "\n"
+                    + instructions[currentStep] + "\nお玉を鍋に入れて混ぜてください";
+                return;
+            }
+
+            StirMixture();
+        }
+        else if (currentStep == 10)
+        {
+            if (Time.time < mixtureReadyAt)
+            {
+                instructionLabel.text = "生地が冷めるまで少し待ってください";
+                return;
+            }
+
             CreateFinishedCandy();
         }
 
@@ -165,18 +248,18 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             "Caramel Candy Quest HUD",
             typeof(RectTransform),
             typeof(Canvas),
-            typeof(CanvasScaler));
+            typeof(CanvasScaler),
+            typeof(GraphicRaycaster));
         RectTransform canvasTransform = canvasObject.GetComponent<RectTransform>();
-        canvasTransform.SetParent(playerCamera.transform, false);
-        canvasTransform.localPosition = new Vector3(-0.35f, 0.24f, 1.15f);
-        canvasTransform.localRotation = Quaternion.identity;
-        canvasTransform.localScale = Vector3.one * 0.001f;
-        canvasTransform.sizeDelta = new Vector2(760f, 270f);
 
         Canvas canvas = canvasObject.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.WorldSpace;
-        canvas.worldCamera = playerCamera;
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 20;
+
+        CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
 
         GameObject background = new GameObject(
             "Quest background",
@@ -185,31 +268,44 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             typeof(Image));
         RectTransform backgroundTransform = background.GetComponent<RectTransform>();
         backgroundTransform.SetParent(canvasTransform, false);
-        backgroundTransform.anchorMin = Vector2.zero;
-        backgroundTransform.anchorMax = Vector2.one;
-        backgroundTransform.offsetMin = Vector2.zero;
-        backgroundTransform.offsetMax = Vector2.zero;
+        backgroundTransform.anchorMin = new Vector2(0f, 1f);
+        backgroundTransform.anchorMax = new Vector2(0f, 1f);
+        backgroundTransform.pivot = new Vector2(0f, 1f);
+        backgroundTransform.anchoredPosition = new Vector2(24f, -24f);
+        backgroundTransform.sizeDelta = new Vector2(560f, 170f);
         background.GetComponent<Image>().color = new Color(0.055f, 0.11f, 0.105f, 0.92f);
+        background.GetComponent<Image>().raycastTarget = false;
 
-        CreateLabel(
-            canvasTransform,
+        Text titleLabel = CreateLabel(
+            backgroundTransform,
             "Quest title",
             "クエスト：カルメ焼きを制作せよ",
-            new Vector2(0f, 86f),
-            new Vector2(700f, 76f),
-            30,
+            new Vector2(20f, -18f),
+            new Vector2(520f, 42f),
+            26,
             FontStyle.Bold,
             Color.white);
+        SetTopLeftLabelLayout(titleLabel.rectTransform);
+        titleLabel.alignment = TextAnchor.MiddleLeft;
+
         instructionLabel = CreateLabel(
-            canvasTransform,
+            backgroundTransform,
             "Current instruction",
             string.Empty,
-            new Vector2(0f, -23f),
-            new Vector2(700f, 120f),
-            23,
+            new Vector2(20f, -64f),
+            new Vector2(520f, 92f),
+            22,
             FontStyle.Normal,
             new Color32(220, 230, 219, 255));
+        SetTopLeftLabelLayout(instructionLabel.rectTransform);
         instructionLabel.alignment = TextAnchor.UpperLeft;
+    }
+
+    private static void SetTopLeftLabelLayout(RectTransform labelTransform)
+    {
+        labelTransform.anchorMin = new Vector2(0f, 1f);
+        labelTransform.anchorMax = new Vector2(0f, 1f);
+        labelTransform.pivot = new Vector2(0f, 1f);
     }
 
     private void CreateShelfItems()
@@ -225,13 +321,16 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         powder.transform.localPosition = new Vector3(0f, -0.45f, 0f);
         powder.transform.localScale = new Vector3(0.72f, 0.25f, 0.72f);
         powder.GetComponent<MeshRenderer>().sharedMaterial = bicarbonateMaterial;
+        bicarbonatePowder = powder.transform;
         Object.Destroy(powder.GetComponent<Collider>());
+        bicarbonateCrystals = new GameObject("Bicarbonate crystals").transform;
+        bicarbonateCrystals.SetParent(jar.transform, false);
         for (int i = 0; i < 18; i++)
         {
             float angle = i * 2.39996323f;
             float radius = 0.18f + (i % 3) * 0.05f;
             CreateCrystal(
-                jar.transform,
+                bicarbonateCrystals,
                 "Bicarbonate crystal",
                 new Vector3(Mathf.Cos(angle) * radius, -0.2f + (i % 4) * 0.008f, Mathf.Sin(angle) * radius),
                 0.05f + (i % 3) * 0.012f,
@@ -244,7 +343,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         sodiumTarget.Configure(this, 0);
 
         GameObject ladleObject = new GameObject("Ladle");
-        ladleObject.transform.position = new Vector3(0.42f, 1.04f, 3.78f);
+        ladleObject.transform.position = new Vector3(10.2f, 1.05f, 2.1f);
         CreateBoxPart(
             "Ladle handle", ladleObject.transform,
             new Vector3(0f, 0.12f, 0f), new Vector3(0.055f, 0.34f, 0.055f), toolMaterial);
@@ -260,22 +359,46 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
     private void CreateExperimentStation()
     {
-        GameObject worktop = GameObject.Find("Left Chemistry Bench worktop");
+        Transform preparationRoom = GameObject.Find("Caramel Candy Material Store")?.transform;
+        GameObject worktop = preparationRoom == null
+            ? null
+            : preparationRoom.Find("Preparation worktop")?.gameObject;
         if (worktop != null)
         {
             worktop.AddComponent<CaramelCandyQuestTarget>().Configure(this, 2);
         }
 
-        CreatePot(new Vector3(-4.25f, 1.08f, 0.82f));
+        CreateHeatingStation();
+        CreatePot(new Vector3(9.15f, 1.15f, PotZ));
         CreateTargetBox(
-            "Heating plate", new Vector3(-4.25f, 0.98f, 1.45f),
-            new Vector3(0.62f, 0.12f, 0.62f), equipmentMaterial, 4);
+            "Heating plate placement button", new Vector3(8.75f, 1.04f, 1.82f),
+            new Vector3(0.14f, 0.12f, 0.14f), toolMaterial, 5);
         CreateTargetBox(
-            "Heating stop switch", new Vector3(-4.25f, 1.03f, 2.05f),
-            new Vector3(0.22f, 0.12f, 0.18f), candyMaterial, 5);
+            "Heating start button", new Vector3(9.1f, 1.04f, 1.82f),
+            new Vector3(0.14f, 0.12f, 0.14f), candyMaterial, 6);
         CreateTargetBox(
-            "Cooling tray", new Vector3(-4.25f, 0.96f, -0.05f),
-            new Vector3(0.68f, 0.08f, 0.48f), toolMaterial, 8);
+            "Heating stop switch", new Vector3(9.45f, 1.04f, 1.82f),
+            new Vector3(0.14f, 0.12f, 0.14f), equipmentMaterial, 7);
+        CreateTargetBox(
+            "Cooling tray", new Vector3(10.2f, 1.01f, 2.5f),
+            new Vector3(0.68f, 0.08f, 0.48f), toolMaterial, 10);
+    }
+
+    private void CreateHeatingStation()
+    {
+        GameObject basePlate = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        basePlate.name = "Heating plate";
+        basePlate.transform.position = new Vector3(PotX, 0.975f, PotZ);
+        basePlate.transform.localScale = new Vector3(0.58f, 0.055f, 0.58f);
+        basePlate.GetComponent<MeshRenderer>().sharedMaterial = equipmentMaterial;
+        Object.Destroy(basePlate.GetComponent<Collider>());
+
+        GameObject heatingSurface = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        heatingSurface.name = "Heater surface";
+        heatingSurface.transform.position = new Vector3(PotX, 1.035f, PotZ);
+        heatingSurface.transform.localScale = new Vector3(0.44f, 0.015f, 0.44f);
+        heatingSurface.GetComponent<MeshRenderer>().sharedMaterial = heaterGlowMaterial;
+        Object.Destroy(heatingSurface.GetComponent<Collider>());
     }
 
     private void PickUp(Transform item, Transform hand)
@@ -308,10 +431,12 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
     private void PlaceItemsOnBench()
     {
-        PlaceOnBench(sodiumBicarbonate, new Vector3(-4.62f, 0.98f, 1.1f));
-        PlaceOnBench(ladle, new Vector3(-3.88f, 0.98f, 1.1f));
-        sodiumTarget.Configure(this, 6);
-        ladleTarget.Configure(this, 7);
+        PlaceOnBench(ladle, new Vector3(10.2f, 1.05f, 2.1f));
+        PlaceOnBench(sugarContainer.transform, new Vector3(9.55f, 1.08f, 3f));
+        PlaceOnBench(waterContainer.transform, new Vector3(10.4f, 1.08f, 3f));
+        PlaceOnBench(sodiumBicarbonate, new Vector3(8.55f, 1.08f, 3f));
+        sodiumTarget.Configure(this, 8);
+        ladleTarget.Configure(this, 9);
     }
 
     private static void PlaceOnBench(Transform item, Vector3 position)
@@ -319,6 +444,12 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         if (item == null)
         {
             return;
+        }
+
+        QuestGrabbable grabbable = item.GetComponent<QuestGrabbable>();
+        if (grabbable != null)
+        {
+            grabbable.Release(Vector3.zero);
         }
 
         item.SetParent(null, true);
@@ -331,11 +462,16 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
     private void CreateFinishedCandy()
     {
-        GameObject candy = new GameObject("Finished caramel candy");
-        candy.transform.position = new Vector3(-4.25f, 1.05f, -0.05f);
+        if (finishedCandy != null)
+        {
+            return;
+        }
+
+        finishedCandy = new GameObject("Finished caramel candy");
+        finishedCandy.transform.position = new Vector3(10.2f, 1.04f, 2.5f);
         GameObject candyBase = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         candyBase.name = "Caramel honeycomb base";
-        candyBase.transform.SetParent(candy.transform, false);
+        candyBase.transform.SetParent(finishedCandy.transform, false);
         candyBase.transform.localScale = new Vector3(0.32f, 0.05f, 0.32f);
         candyBase.GetComponent<MeshRenderer>().sharedMaterial = candyMaterial;
         Object.Destroy(candyBase.GetComponent<Collider>());
@@ -347,7 +483,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             float bubbleSize = 0.035f + (i % 3) * 0.009f;
             GameObject bubble = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             bubble.name = "Caramel honeycomb cell";
-            bubble.transform.SetParent(candy.transform, false);
+            bubble.transform.SetParent(finishedCandy.transform, false);
             bubble.transform.localPosition = new Vector3(
                 Mathf.Cos(angle) * radius,
                 0.052f + (i % 2) * 0.006f,
@@ -364,7 +500,8 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         this.pot = pot.transform;
         this.pot.position = position;
         pot.AddComponent<BoxCollider>().size = new Vector3(0.42f, 0.22f, 0.42f);
-        pot.AddComponent<CaramelCandyQuestTarget>().Configure(this, 3);
+        pot.AddComponent<Rigidbody>().isKinematic = true;
+        pot.AddComponent<QuestGrabbable>().Configure(0.65f);
 
         GameObject body = new GameObject("Open metal pot");
         body.transform.SetParent(pot.transform, false);
@@ -379,10 +516,11 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         liquid.GetComponent<MeshRenderer>().sharedMaterial = waterMaterial;
         liquidRenderer = liquid.GetComponent<Renderer>();
         potLiquid = liquid.transform;
+        UpdatePotWaterSurface();
         liquid.SetActive(false);
         Object.Destroy(liquid.GetComponent<Collider>());
 
-        sugarCrystals = new GameObject("Sugar crystals").transform;
+        sugarCrystals = new GameObject("Sugar crystals in pot").transform;
         sugarCrystals.SetParent(pot.transform, false);
         sugarCrystals.localPosition = new Vector3(0f, 0.055f, 0f);
         sugarCrystals.gameObject.SetActive(false);
@@ -405,20 +543,38 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         foamBubbles.gameObject.SetActive(false);
     }
 
-    private void PrepareSugarAndWater()
+    private void CreateSugarContainer()
     {
-        sugarCrystals.gameObject.SetActive(true);
+        GameObject container = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        container.name = "Sugar jar";
+        container.transform.position = new Vector3(9.55f, 1.08f, 3f);
+        container.transform.localScale = new Vector3(0.18f, 0.16f, 0.18f);
+        container.GetComponent<MeshRenderer>().sharedMaterial = CreateGlassMaterial();
+
+        GameObject sugar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        sugar.name = "Sugar in jar";
+        sugar.transform.SetParent(container.transform, false);
+        sugar.transform.localPosition = new Vector3(0f, -0.07f, 0f);
+        sugar.transform.localScale = new Vector3(0.72f, 0.25f, 0.72f);
+        sugar.GetComponent<MeshRenderer>().sharedMaterial = sugarMaterial;
+        sugarContainerPowder = sugar.transform;
+        Object.Destroy(sugar.GetComponent<Collider>());
+
+        sugarContainer = container.AddComponent<QuestGrabbable>();
+        sugarContainer.Configure(0.3f);
+        container.AddComponent<CaramelCandyQuestTarget>().Configure(this, 3);
     }
 
     private void CreateWaterContainer()
     {
         GameObject container = new GameObject("Water flask");
-        container.transform.position = new Vector3(-3.55f, 1.12f, 0.82f);
+        container.transform.position = new Vector3(10.4f, 1.08f, 3f);
         container.AddComponent<CapsuleCollider>().radius = 0.065f;
         container.GetComponent<CapsuleCollider>().height = 0.29f;
         container.AddComponent<Rigidbody>().isKinematic = true;
         waterContainer = container.AddComponent<QuestGrabbable>();
         waterContainer.Configure(0.3f);
+        container.AddComponent<CaramelCandyQuestTarget>().Configure(this, 4);
 
         GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         body.name = "Water flask glass";
@@ -440,101 +596,213 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         bottleWaterSurface = water.transform;
         water.GetComponent<MeshRenderer>().sharedMaterial = waterMaterial;
         Object.Destroy(water.GetComponent<Collider>());
-        UpdateBottleWaterSurface();
+        UpdateContainerContents(bottleWaterSurface, remainingWater, InitialWater);
 
-        waterContainerSpout = container.transform;
-        waterStream = new GameObject("Pouring water stream").AddComponent<LineRenderer>();
-        waterStream.positionCount = 8;
-        waterStream.useWorldSpace = true;
-        waterStream.startWidth = 0.018f;
-        waterStream.endWidth = 0.012f;
-        waterStream.numCapVertices = 2;
-        waterStream.sharedMaterial = waterMaterial;
-        waterStream.enabled = false;
+        ingredientStream = new GameObject("Pouring ingredient stream").AddComponent<LineRenderer>();
+        ingredientStream.positionCount = 8;
+        ingredientStream.useWorldSpace = true;
+        ingredientStream.startWidth = 0.018f;
+        ingredientStream.endWidth = 0.012f;
+        ingredientStream.numCapVertices = 2;
+        ingredientStream.sharedMaterial = waterMaterial;
+        ingredientStream.enabled = false;
     }
 
     private void UpdatePouring()
     {
-        bool isPouring = currentStep == 3
-            && waterContainer != null
-            && waterContainer.IsHeld
-            && remainingWater > 0f
-            && Vector3.Dot(waterContainer.transform.up, Vector3.up) < 0.45f;
-        if (!isPouring)
+        QuestGrabbable source;
+        Transform contents;
+        Material streamMaterial;
+        float remaining;
+        float initialAmount;
+        float rate;
+
+        switch (currentStep)
         {
-            waterStream.enabled = false;
+            case 3:
+                source = sugarContainer;
+                contents = sugarContainerPowder;
+                streamMaterial = sugarMaterial;
+                remaining = remainingSugar;
+                initialAmount = InitialSugar;
+                rate = 0.09f;
+                break;
+            case 4:
+                source = waterContainer;
+                contents = bottleWaterSurface;
+                streamMaterial = waterMaterial;
+                remaining = remainingWater;
+                initialAmount = InitialWater;
+                rate = 0.24f;
+                break;
+            case 8:
+                source = sodiumBicarbonate == null ? null : sodiumBicarbonate.GetComponent<QuestGrabbable>();
+                contents = bicarbonatePowder;
+                streamMaterial = bicarbonateMaterial;
+                remaining = remainingBicarbonate;
+                initialAmount = InitialBicarbonate;
+                rate = 0.08f;
+                break;
+            default:
+                ingredientStream.enabled = false;
+                return;
+        }
+
+        if (source == null
+            || !source.IsHeld
+            || remaining <= 0f
+            || Vector3.Dot(source.transform.up, Vector3.up) >= 0.45f)
+        {
+            ingredientStream.enabled = false;
             return;
         }
 
-        Vector3 spout = waterContainerSpout.TransformPoint(new Vector3(0f, 0.18f, 0f));
+        Vector3 spout = source.transform.TransformPoint(new Vector3(0f, 0.18f, 0f));
         Vector3 localSpout = pot.InverseTransformPoint(spout);
         bool overPot = localSpout.y >= 0.08f
             && localSpout.y <= 0.45f
             && new Vector2(localSpout.x, localSpout.z).sqrMagnitude <= 0.0256f;
-        float poured = Mathf.Min(remainingWater, Time.deltaTime * 0.24f);
-        remainingWater -= poured;
-        UpdateBottleWaterSurface();
+        float poured = Mathf.Min(remaining, Time.deltaTime * rate);
+        remaining -= poured;
+        SetRemainingIngredientAmount(currentStep, remaining);
+        UpdateContainerContents(contents, remaining, initialAmount);
+
         Vector3 streamEnd;
         if (overPot)
         {
-            potWaterAmount = Mathf.Min(1f, potWaterAmount + poured);
+            if (currentStep == 3)
+            {
+                sugarInPot += poured;
+                sugarCrystals.gameObject.SetActive(sugarInPot > 0f);
+            }
+            else if (currentStep == 4)
+            {
+                potWaterAmount += poured;
+            }
+            else
+            {
+                bicarbonateInPot += poured;
+            }
+
             UpdatePotWaterSurface();
-            sugarCrystals.gameObject.SetActive(true);
             streamEnd = pot.TransformPoint(
-                new Vector3(0f, -0.105f + potWaterAmount * 0.14f, 0f));
+                new Vector3(0f, -0.105f + GetPotLiquidHeight() * 0.5f, 0f));
         }
         else
         {
             streamEnd = new Vector3(spout.x, 0.02f, spout.z);
         }
 
+        ingredientStream.sharedMaterial = streamMaterial;
         UpdateWaterStream(spout, streamEnd);
     }
 
-    private void UpdateBottleWaterSurface()
+    private void SetRemainingIngredientAmount(int step, float amount)
     {
-        float fill = remainingWater / 0.65f;
-        float halfHeight = fill * 0.07f;
-        bottleWaterSurface.localScale = new Vector3(0.075f, halfHeight, 0.075f);
-        bottleWaterSurface.localPosition = new Vector3(0f, -0.12f + halfHeight, 0f);
-        bottleWaterSurface.gameObject.SetActive(fill > 0.01f);
+        if (step == 3)
+        {
+            remainingSugar = amount;
+        }
+        else if (step == 4)
+        {
+            remainingWater = amount;
+        }
+        else
+        {
+            remainingBicarbonate = amount;
+        }
+    }
+
+    private void UpdateContainerContents(Transform contents, float amount, float initialAmount)
+    {
+        float fill = Mathf.Clamp01(amount / initialAmount);
+        if (contents == bottleWaterSurface)
+        {
+            float halfHeight = fill * 0.07f;
+            contents.localScale = new Vector3(0.075f, halfHeight, 0.075f);
+            contents.localPosition = new Vector3(0f, -0.12f + halfHeight, 0f);
+        }
+        else
+        {
+            float halfHeight = 0.25f * fill;
+            contents.localScale = new Vector3(0.72f, halfHeight, 0.72f);
+            contents.localPosition = new Vector3(0f, -0.75f + halfHeight, 0f);
+            if (contents == bicarbonatePowder && bicarbonateCrystals != null)
+            {
+                bicarbonateCrystals.gameObject.SetActive(fill > 0.05f);
+            }
+        }
+
+        contents.gameObject.SetActive(fill > 0.01f);
+    }
+
+    private float GetPotLiquidHeight()
+    {
+        return Mathf.Clamp01(potWaterAmount / InitialWater + sugarInPot / InitialSugar * 0.22f)
+            * 0.14f;
     }
 
     private void UpdatePotWaterSurface()
     {
-        float height = potWaterAmount * 0.14f;
+        float height = GetPotLiquidHeight();
         potLiquid.localPosition = new Vector3(0f, -0.105f + height * 0.5f, 0f);
         potLiquid.localScale = new Vector3(0.34f, height * 0.5f, 0.34f);
-        liquidRenderer.gameObject.SetActive(potWaterAmount > 0.01f);
+        liquidRenderer.gameObject.SetActive(height > 0.001f);
     }
 
     private void UpdateWaterStream(Vector3 spout, Vector3 end)
     {
-        waterStream.enabled = true;
-        for (int i = 0; i < waterStream.positionCount; i++)
+        ingredientStream.enabled = true;
+        for (int i = 0; i < ingredientStream.positionCount; i++)
         {
-            float t = i / (waterStream.positionCount - 1f);
+            float t = i / (ingredientStream.positionCount - 1f);
             Vector3 point = Vector3.Lerp(spout, end, t);
             point.y -= 0.12f * t * (1f - t);
-            waterStream.SetPosition(i, point);
+            ingredientStream.SetPosition(i, point);
         }
+    }
+
+    private void PrepareSugarAndWater()
+    {
+        liquidRenderer.sharedMaterial = sugarWaterMaterial;
+        sugarCrystals.gameObject.SetActive(false);
     }
 
     private void HeatSyrup()
     {
+        isHeating = true;
+        heatingTime = 0f;
         liquidRenderer.sharedMaterial = syrupMaterial;
-        sugarCrystals.gameObject.SetActive(false);
-        syrupMaterial.color = new Color32(224, 177, 86, 255);
+        syrupMaterial.color = new Color32(221, 193, 139, 255);
+        heaterGlowMaterial.color = new Color32(241, 85, 35, 255);
+    }
+
+    private void UpdateHeating()
+    {
+        if (!isHeating)
+        {
+            return;
+        }
+
+        heatingTime += Time.deltaTime;
+        float progress = Mathf.Clamp01(heatingTime / 12f);
+        syrupMaterial.color = Color.Lerp(
+            new Color32(221, 193, 139, 255),
+            new Color32(176, 91, 39, 255),
+            progress);
     }
 
     private void StopHeating()
     {
-        syrupMaterial.color = new Color32(176, 91, 39, 255);
+        isHeating = false;
+        mixtureReadyAt = Time.time + 3f;
+        heaterGlowMaterial.color = new Color32(88, 52, 43, 255);
     }
 
     private void AddBicarbonate()
     {
         bicarbonateSprinkle.gameObject.SetActive(true);
+        syrupMaterial.color = new Color32(216, 145, 71, 255);
     }
 
     private void StirMixture()
@@ -542,6 +810,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         syrupMaterial.color = new Color32(207, 130, 53, 255);
         bicarbonateSprinkle.gameObject.SetActive(false);
         foamBubbles.gameObject.SetActive(true);
+        mixtureReadyAt = Time.time + 3f;
     }
 
     private Transform CreateParticles(Transform parent, string groupName, int count)
