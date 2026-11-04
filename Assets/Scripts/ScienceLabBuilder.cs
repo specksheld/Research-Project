@@ -12,7 +12,7 @@ public sealed class ScienceLabBuilder : MonoBehaviour
     {
         if (chairModel == null)
         {
-            throw new InvalidOperationException("Assign the chair FBX to ScienceLabBuilder.chairModel.");
+            throw new InvalidOperationException("Assign a chair model to ScienceLabBuilder.chairModel.");
         }
 
         BuildRoom();
@@ -208,7 +208,7 @@ public sealed class ScienceLabBuilder : MonoBehaviour
         Renderer[] renderers = chair.GetComponentsInChildren<Renderer>();
         if (renderers.Length == 0)
         {
-            throw new InvalidOperationException("The chair FBX has no renderers.");
+            throw new InvalidOperationException("The chair model has no renderers.");
         }
 
         Bounds bounds = renderers[0].bounds;
@@ -218,12 +218,12 @@ public sealed class ScienceLabBuilder : MonoBehaviour
         }
         if (bounds.size.y <= 0f)
         {
-            throw new InvalidOperationException("The chair FBX has no measurable height.");
+            throw new InvalidOperationException("The chair model has no measurable height.");
         }
 
-        chair.transform.localScale = Vector3.one * (0.92f / bounds.size.y);
+        chair.transform.localScale = Vector3.one;
         bounds = CalculateBounds(renderers);
-        Vector3 target = new Vector3(x, 0.46f, z);
+        Vector3 target = new Vector3(x, bounds.extents.y, z);
         chair.transform.position += target - bounds.center;
 
         MaterialPropertyBlock block = new MaterialPropertyBlock();
