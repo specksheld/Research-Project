@@ -1094,19 +1094,8 @@ public static class ScienceLabSceneBuilder
         characterController.stepOffset = 0.25f;
         characterController.skinWidth = 0.04f;
 
-        GameObject avatar = new GameObject("Lab Player");
+        GameObject avatar = new GameObject("Tracked Hands");
         avatar.transform.SetParent(xrOrigin, false);
-        GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        body.name = "Player Body";
-        body.transform.SetParent(avatar.transform, false);
-        float bodyHeight = 1.2f;
-        body.transform.localPosition = new Vector3(0f, bodyHeight * 0.5f, 0f);
-        body.transform.localScale = new Vector3(
-            characterController.radius * 2f,
-            bodyHeight * 0.5f,
-            characterController.radius * 2f);
-        body.GetComponent<MeshRenderer>().sharedMaterial = avatarCoatMaterial;
-        Object.DestroyImmediate(body.GetComponent<CapsuleCollider>());
 
         Transform leftHand = CreateAvatarHand(avatar.transform, "Left tracked hand");
         Transform rightHand = CreateAvatarHand(avatar.transform, "Right tracked hand");

@@ -28,8 +28,8 @@ ARM64, IL2CPP, and Android API 29 or later.
    Scene**. This creates `Assets/Scenes/Title.unity` and
    `Assets/Scenes/ScienceLab.unity`, adds both to Build Settings, and puts the
    title screen first so it opens when the app starts. The lab scene includes a
-   floor-tracked XR Origin, a simple cylindrical player body, and tracked
-   controller hands.
+   floor-tracked XR Origin and tracked controller hands, without a visible
+   full-body player model.
 8. Enable Developer Mode and USB debugging on the Quest 2, connect it to the
    computer, accept the USB debugging prompt in the headset, and use **Build
    And Run** to install and launch the APK.
