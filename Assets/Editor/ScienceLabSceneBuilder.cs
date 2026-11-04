@@ -560,24 +560,37 @@ public static class ScienceLabSceneBuilder
 
     private static void BuildSafetyStation(Transform parent)
     {
-        CreateBox(
-            "Safety equipment board", parent, new Vector3(5.82f, 1.7f, -2.3f),
-            new Vector3(0.08f, 0.92f, 1.25f), trimMaterial, false);
-        CreateBox(
-            "Safety board green panel", parent, new Vector3(5.765f, 1.7f, -2.3f),
-            new Vector3(0.035f, 0.72f, 1.05f), cabinetMaterial, false);
-        CreateBox(
-            "Safety cross vertical", parent, new Vector3(5.73f, 1.78f, -2.3f),
-            new Vector3(0.025f, 0.38f, 0.12f), safetyRedMaterial, false);
-        CreateBox(
-            "Safety cross horizontal", parent, new Vector3(5.73f, 1.78f, -2.3f),
-            new Vector3(0.025f, 0.12f, 0.38f), safetyRedMaterial, false);
         CreateCylinder(
-            "Fire extinguisher", parent, new Vector3(5.25f, 0.53f, -2.3f),
-            new Vector3(0.2f, 0.27f, 0.2f), safetyRedMaterial);
+            "Fire extinguisher", parent, new Vector3(5.25f, 0.45f, -2.3f),
+            new Vector3(0.22f, 0.38f, 0.22f), safetyRedMaterial);
+        CreateBox(
+            "Extinguisher instruction label", parent, new Vector3(5.025f, 0.48f, -2.3f),
+            new Vector3(0.012f, 0.15f, 0.13f), trimMaterial, false);
         CreateCylinder(
-            "Extinguisher handle", parent, new Vector3(5.25f, 0.84f, -2.3f),
-            new Vector3(0.08f, 0.055f, 0.08f), steelMaterial, false);
+            "Extinguisher valve", parent, new Vector3(5.25f, 0.91f, -2.3f),
+            new Vector3(0.07f, 0.06f, 0.07f), steelMaterial, false);
+        CreateCylinder(
+            "Extinguisher carry handle", parent, new Vector3(5.25f, 1.015f, -2.3f),
+            new Vector3(0.025f, 0.07f, 0.025f), equipmentMaterial, false,
+            new Vector3(0f, 0f, 90f));
+        CreateCylinder(
+            "Extinguisher nozzle", parent, new Vector3(5.12f, 0.98f, -2.3f),
+            new Vector3(0.025f, 0.08f, 0.025f), equipmentMaterial, false,
+            new Vector3(0f, 0f, 90f));
+        CreateCylinder(
+            "Extinguisher hose", parent, new Vector3(5.47f, 0.58f, -2.3f),
+            new Vector3(0.025f, 0.28f, 0.025f), equipmentMaterial, false);
+        CreateCylinder(
+            "Extinguisher gauge rim", parent, new Vector3(5.005f, 0.78f, -2.3f),
+            new Vector3(0.075f, 0.035f, 0.075f), steelMaterial, false,
+            new Vector3(0f, 0f, 90f));
+        CreateCylinder(
+            "Extinguisher gauge face", parent, new Vector3(4.965f, 0.78f, -2.3f),
+            new Vector3(0.056f, 0.015f, 0.056f), trimMaterial, false,
+            new Vector3(0f, 0f, 90f));
+        CreateBox(
+            "Extinguisher gauge needle", parent, new Vector3(4.946f, 0.78f, -2.3f),
+            new Vector3(0.008f, 0.008f, 0.035f), safetyRedMaterial, false);
     }
 
     private static GameObject CreateCylinder(
@@ -586,13 +599,15 @@ public static class ScienceLabSceneBuilder
         Vector3 localPosition,
         Vector3 localScale,
         Material material,
-        bool keepCollider = true)
+        bool keepCollider = true,
+        Vector3 localEulerAngles = default(Vector3))
     {
         GameObject cylinder = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         cylinder.name = name;
         cylinder.transform.SetParent(parent, false);
         cylinder.transform.localPosition = localPosition;
         cylinder.transform.localScale = localScale;
+        cylinder.transform.localEulerAngles = localEulerAngles;
         cylinder.GetComponent<MeshRenderer>().sharedMaterial = material;
         if (!keepCollider)
         {
