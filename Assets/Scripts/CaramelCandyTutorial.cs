@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.UI;
 
 [DisallowMultipleComponent]
@@ -9,7 +11,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         "棚から炭酸水素ナトリウムを取ってくる",
         "棚からお玉を取ってくる",
         "化学実験台まで戻る",
-        "鍋に砂糖と水を入れる",
+        "水差しを傾けて鍋に水を注ぐ",
         "鍋を加熱台に置いて、加熱を始める",
         "シロップの色を見ながら加熱を止める",
         "炭酸水素ナトリウムを加える",
@@ -22,13 +24,30 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private int currentStep;
     private Transform sodiumBicarbonate;
     private Transform ladle;
+    private QuestGrabbable waterContainer;
+    private Transform waterContainerSpout;
+    private Transform bottleWaterSurface;
+    private Transform pot;
+    private Transform potLiquid;
+    private LineRenderer waterStream;
     private Vector3 sodiumBicarbonateShelfPosition;
     private CaramelCandyQuestTarget sodiumTarget;
     private CaramelCandyQuestTarget ladleTarget;
-    private Material shelfItemMaterial;
     private Material toolMaterial;
     private Material equipmentMaterial;
     private Material candyMaterial;
+    private Material potMaterial;
+    private Material waterMaterial;
+    private Material syrupMaterial;
+    private Material sugarMaterial;
+    private Material bicarbonateMaterial;
+    private Material foamMaterial;
+    private Transform sugarCrystals;
+    private Transform bicarbonateSprinkle;
+    private Transform foamBubbles;
+    private Renderer liquidRenderer;
+    private float remainingWater = 0.65f;
+    private float potWaterAmount;
 
     public void Initialize(Camera cameraToTrack)
     {
@@ -49,10 +68,15 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             return;
         }
 
-        shelfItemMaterial = CreateMaterial(new Color32(222, 226, 212, 255));
         toolMaterial = CreateMaterial(new Color32(183, 190, 182, 255));
         equipmentMaterial = CreateMaterial(new Color32(53, 65, 62, 255));
         candyMaterial = CreateMaterial(new Color32(196, 123, 55, 255));
+        potMaterial = CreateMaterial(new Color32(47, 54, 53, 255), 0.72f, 0.68f);
+        waterMaterial = CreateTransparentMaterial(new Color32(171, 207, 204, 205), 0.9f);
+        syrupMaterial = CreateMaterial(new Color32(226, 174, 77, 255), 0.92f, 0f);
+        sugarMaterial = CreateMaterial(new Color32(246, 240, 218, 255), 0.24f, 0f);
+        bicarbonateMaterial = CreateMaterial(new Color32(239, 238, 224, 255), 0.18f, 0f);
+        foamMaterial = CreateMaterial(new Color32(250, 224, 167, 255), 0.88f, 0f);
         Transform labRoot = GameObject.Find("Science Lab")?.transform;
         if (labRoot == null)
         {
@@ -71,7 +95,13 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         CreateQuestDisplay();
         CreateShelfItems();
         CreateExperimentStation();
+        CreateWaterContainer();
         RefreshInstruction();
+    }
+
+    private void LateUpdate()
+    {
+        UpdatePouring();
     }
 
     public void TryAdvance(int targetStepIndex, Transform hand)
@@ -92,6 +122,33 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         else if (currentStep == 2)
         {
             PlaceItemsOnBench();
+        }
+        else if (currentStep == 3)
+        {
+            if (potWaterAmount < 0.45f)
+            {
+                instructionLabel.text = "手順 4 / " + instructions.Length + "\n"
+                    + instructions[currentStep] + "\n鍋の上で水差しを傾けてください";
+                return;
+            }
+
+            PrepareSugarAndWater();
+        }
+        else if (currentStep == 4)
+        {
+            HeatSyrup();
+        }
+        else if (currentStep == 5)
+        {
+            StopHeating();
+        }
+        else if (currentStep == 6)
+        {
+            AddBicarbonate();
+        }
+        else if (currentStep == 7)
+        {
+            StirMixture();
         }
         else if (currentStep == 8)
         {
@@ -161,7 +218,26 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         jar.name = "Sodium bicarbonate jar";
         jar.transform.position = sodiumBicarbonateShelfPosition;
         jar.transform.localScale = new Vector3(0.18f, 0.16f, 0.18f);
-        jar.GetComponent<MeshRenderer>().sharedMaterial = shelfItemMaterial;
+        jar.GetComponent<MeshRenderer>().sharedMaterial = CreateGlassMaterial();
+        GameObject powder = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        powder.name = "Sodium bicarbonate powder";
+        powder.transform.SetParent(jar.transform, false);
+        powder.transform.localPosition = new Vector3(0f, -0.45f, 0f);
+        powder.transform.localScale = new Vector3(0.72f, 0.25f, 0.72f);
+        powder.GetComponent<MeshRenderer>().sharedMaterial = bicarbonateMaterial;
+        Object.Destroy(powder.GetComponent<Collider>());
+        for (int i = 0; i < 18; i++)
+        {
+            float angle = i * 2.39996323f;
+            float radius = 0.18f + (i % 3) * 0.05f;
+            CreateCrystal(
+                jar.transform,
+                "Bicarbonate crystal",
+                new Vector3(Mathf.Cos(angle) * radius, -0.2f + (i % 4) * 0.008f, Mathf.Sin(angle) * radius),
+                0.05f + (i % 3) * 0.012f,
+                bicarbonateMaterial,
+                i);
+        }
         sodiumBicarbonate = jar.transform;
         jar.AddComponent<QuestGrabbable>().Configure(0.25f);
         sodiumTarget = jar.AddComponent<CaramelCandyQuestTarget>();
@@ -190,9 +266,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             worktop.AddComponent<CaramelCandyQuestTarget>().Configure(this, 2);
         }
 
-        CreateTargetBox(
-            "Sugar and water pot", new Vector3(-4.25f, 1.08f, 0.82f),
-            new Vector3(0.42f, 0.24f, 0.42f), shelfItemMaterial, 3);
+        CreatePot(new Vector3(-4.25f, 1.08f, 0.82f));
         CreateTargetBox(
             "Heating plate", new Vector3(-4.25f, 0.98f, 1.45f),
             new Vector3(0.62f, 0.12f, 0.62f), equipmentMaterial, 4);
@@ -257,12 +331,362 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
     private void CreateFinishedCandy()
     {
-        GameObject candy = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        candy.name = "Finished caramel candy";
-        candy.transform.position = new Vector3(-4.25f, 1.08f, -0.05f);
-        candy.transform.localScale = new Vector3(0.32f, 0.06f, 0.32f);
-        candy.GetComponent<MeshRenderer>().sharedMaterial = candyMaterial;
-        Object.Destroy(candy.GetComponent<Collider>());
+        GameObject candy = new GameObject("Finished caramel candy");
+        candy.transform.position = new Vector3(-4.25f, 1.05f, -0.05f);
+        GameObject candyBase = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        candyBase.name = "Caramel honeycomb base";
+        candyBase.transform.SetParent(candy.transform, false);
+        candyBase.transform.localScale = new Vector3(0.32f, 0.05f, 0.32f);
+        candyBase.GetComponent<MeshRenderer>().sharedMaterial = candyMaterial;
+        Object.Destroy(candyBase.GetComponent<Collider>());
+
+        for (int i = 0; i < 18; i++)
+        {
+            float angle = i * 2.39996323f;
+            float radius = i == 0 ? 0f : 0.105f + (i % 4) * 0.018f;
+            float bubbleSize = 0.035f + (i % 3) * 0.009f;
+            GameObject bubble = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            bubble.name = "Caramel honeycomb cell";
+            bubble.transform.SetParent(candy.transform, false);
+            bubble.transform.localPosition = new Vector3(
+                Mathf.Cos(angle) * radius,
+                0.052f + (i % 2) * 0.006f,
+                Mathf.Sin(angle) * radius);
+            bubble.transform.localScale = new Vector3(bubbleSize, bubbleSize * 0.48f, bubbleSize);
+            bubble.GetComponent<MeshRenderer>().sharedMaterial = candyMaterial;
+            Object.Destroy(bubble.GetComponent<Collider>());
+        }
+    }
+
+    private void CreatePot(Vector3 position)
+    {
+        GameObject pot = new GameObject("Sugar and water pot");
+        this.pot = pot.transform;
+        this.pot.position = position;
+        pot.AddComponent<BoxCollider>().size = new Vector3(0.42f, 0.22f, 0.42f);
+        pot.AddComponent<CaramelCandyQuestTarget>().Configure(this, 3);
+
+        GameObject body = new GameObject("Open metal pot");
+        body.transform.SetParent(pot.transform, false);
+        body.AddComponent<MeshFilter>().sharedMesh = CreatePotMesh();
+        body.AddComponent<MeshRenderer>().sharedMaterial = potMaterial;
+
+        GameObject liquid = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        liquid.name = "Water and sugar solution";
+        liquid.transform.SetParent(pot.transform, false);
+        liquid.transform.localPosition = new Vector3(0f, 0.005f, 0f);
+        liquid.transform.localScale = new Vector3(0.34f, 0.035f, 0.34f);
+        liquid.GetComponent<MeshRenderer>().sharedMaterial = waterMaterial;
+        liquidRenderer = liquid.GetComponent<Renderer>();
+        potLiquid = liquid.transform;
+        liquid.SetActive(false);
+        Object.Destroy(liquid.GetComponent<Collider>());
+
+        sugarCrystals = new GameObject("Sugar crystals").transform;
+        sugarCrystals.SetParent(pot.transform, false);
+        sugarCrystals.localPosition = new Vector3(0f, 0.055f, 0f);
+        sugarCrystals.gameObject.SetActive(false);
+        for (int i = 0; i < 32; i++)
+        {
+            float angle = i * 2.39996323f;
+            float radius = 0.025f + (i % 5) * 0.022f;
+            CreateCrystal(
+                sugarCrystals,
+                "Sugar crystal",
+                new Vector3(Mathf.Cos(angle) * radius, (i % 3) * 0.004f, Mathf.Sin(angle) * radius),
+                0.012f + (i % 3) * 0.003f,
+                sugarMaterial,
+                i);
+        }
+
+        bicarbonateSprinkle = CreateParticles(pot.transform, "Bicarbonate added to syrup", 24);
+        foamBubbles = CreateParticles(pot.transform, "Caramel foam bubbles", 20);
+        bicarbonateSprinkle.gameObject.SetActive(false);
+        foamBubbles.gameObject.SetActive(false);
+    }
+
+    private void PrepareSugarAndWater()
+    {
+        sugarCrystals.gameObject.SetActive(true);
+    }
+
+    private void CreateWaterContainer()
+    {
+        GameObject container = new GameObject("Water flask");
+        container.transform.position = new Vector3(-3.55f, 1.12f, 0.82f);
+        container.AddComponent<CapsuleCollider>().radius = 0.065f;
+        container.GetComponent<CapsuleCollider>().height = 0.29f;
+        container.AddComponent<Rigidbody>().isKinematic = true;
+        waterContainer = container.AddComponent<QuestGrabbable>();
+        waterContainer.Configure(0.3f);
+
+        GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        body.name = "Water flask glass";
+        body.transform.SetParent(container.transform, false);
+        body.transform.localScale = new Vector3(0.13f, 0.12f, 0.13f);
+        body.GetComponent<MeshRenderer>().sharedMaterial = CreateGlassMaterial();
+        Object.Destroy(body.GetComponent<Collider>());
+
+        GameObject neck = new GameObject("Water flask neck");
+        neck.AddComponent<MeshFilter>().sharedMesh = CreateBottleNeckMesh();
+        neck.AddComponent<MeshRenderer>().sharedMaterial = CreateGlassMaterial();
+        neck.name = "Water flask neck";
+        neck.transform.SetParent(container.transform, false);
+        neck.transform.localPosition = new Vector3(0f, 0.105f, 0f);
+
+        GameObject water = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        water.name = "Water in flask";
+        water.transform.SetParent(container.transform, false);
+        bottleWaterSurface = water.transform;
+        water.GetComponent<MeshRenderer>().sharedMaterial = waterMaterial;
+        Object.Destroy(water.GetComponent<Collider>());
+        UpdateBottleWaterSurface();
+
+        waterContainerSpout = container.transform;
+        waterStream = new GameObject("Pouring water stream").AddComponent<LineRenderer>();
+        waterStream.positionCount = 8;
+        waterStream.useWorldSpace = true;
+        waterStream.startWidth = 0.018f;
+        waterStream.endWidth = 0.012f;
+        waterStream.numCapVertices = 2;
+        waterStream.sharedMaterial = waterMaterial;
+        waterStream.enabled = false;
+    }
+
+    private void UpdatePouring()
+    {
+        bool isPouring = currentStep == 3
+            && waterContainer != null
+            && waterContainer.IsHeld
+            && remainingWater > 0f
+            && Vector3.Dot(waterContainer.transform.up, Vector3.up) < 0.45f;
+        if (!isPouring)
+        {
+            waterStream.enabled = false;
+            return;
+        }
+
+        Vector3 spout = waterContainerSpout.TransformPoint(new Vector3(0f, 0.18f, 0f));
+        Vector3 localSpout = pot.InverseTransformPoint(spout);
+        bool overPot = localSpout.y >= 0.08f
+            && localSpout.y <= 0.45f
+            && new Vector2(localSpout.x, localSpout.z).sqrMagnitude <= 0.0256f;
+        float poured = Mathf.Min(remainingWater, Time.deltaTime * 0.24f);
+        remainingWater -= poured;
+        UpdateBottleWaterSurface();
+        Vector3 streamEnd;
+        if (overPot)
+        {
+            potWaterAmount = Mathf.Min(1f, potWaterAmount + poured);
+            UpdatePotWaterSurface();
+            sugarCrystals.gameObject.SetActive(true);
+            streamEnd = pot.TransformPoint(
+                new Vector3(0f, -0.105f + potWaterAmount * 0.14f, 0f));
+        }
+        else
+        {
+            streamEnd = new Vector3(spout.x, 0.02f, spout.z);
+        }
+
+        UpdateWaterStream(spout, streamEnd);
+    }
+
+    private void UpdateBottleWaterSurface()
+    {
+        float fill = remainingWater / 0.65f;
+        float halfHeight = fill * 0.07f;
+        bottleWaterSurface.localScale = new Vector3(0.075f, halfHeight, 0.075f);
+        bottleWaterSurface.localPosition = new Vector3(0f, -0.12f + halfHeight, 0f);
+        bottleWaterSurface.gameObject.SetActive(fill > 0.01f);
+    }
+
+    private void UpdatePotWaterSurface()
+    {
+        float height = potWaterAmount * 0.14f;
+        potLiquid.localPosition = new Vector3(0f, -0.105f + height * 0.5f, 0f);
+        potLiquid.localScale = new Vector3(0.34f, height * 0.5f, 0.34f);
+        liquidRenderer.gameObject.SetActive(potWaterAmount > 0.01f);
+    }
+
+    private void UpdateWaterStream(Vector3 spout, Vector3 end)
+    {
+        waterStream.enabled = true;
+        for (int i = 0; i < waterStream.positionCount; i++)
+        {
+            float t = i / (waterStream.positionCount - 1f);
+            Vector3 point = Vector3.Lerp(spout, end, t);
+            point.y -= 0.12f * t * (1f - t);
+            waterStream.SetPosition(i, point);
+        }
+    }
+
+    private void HeatSyrup()
+    {
+        liquidRenderer.sharedMaterial = syrupMaterial;
+        sugarCrystals.gameObject.SetActive(false);
+        syrupMaterial.color = new Color32(224, 177, 86, 255);
+    }
+
+    private void StopHeating()
+    {
+        syrupMaterial.color = new Color32(176, 91, 39, 255);
+    }
+
+    private void AddBicarbonate()
+    {
+        bicarbonateSprinkle.gameObject.SetActive(true);
+    }
+
+    private void StirMixture()
+    {
+        syrupMaterial.color = new Color32(207, 130, 53, 255);
+        bicarbonateSprinkle.gameObject.SetActive(false);
+        foamBubbles.gameObject.SetActive(true);
+    }
+
+    private Transform CreateParticles(Transform parent, string groupName, int count)
+    {
+        bool isFoam = groupName.Contains("foam");
+        Transform group = new GameObject(groupName).transform;
+        group.SetParent(parent, false);
+        group.localPosition = new Vector3(0f, 0.05f, 0f);
+        for (int i = 0; i < count; i++)
+        {
+            float angle = i * 2.39996323f;
+            float radius = 0.025f + (i % 5) * 0.026f;
+            float size = 0.012f + (i % 4) * 0.004f;
+            GameObject particle = GameObject.CreatePrimitive(
+                isFoam ? PrimitiveType.Sphere : PrimitiveType.Cube);
+            particle.name = isFoam ? "Foam bubble" : "Powder grain";
+            particle.transform.SetParent(group, false);
+            particle.transform.localPosition = new Vector3(
+                Mathf.Cos(angle) * radius,
+                (i % 4) * 0.009f,
+                Mathf.Sin(angle) * radius);
+            particle.transform.localScale = isFoam
+                ? new Vector3(size, size, size)
+                : new Vector3(size, size * 0.35f, size);
+            particle.GetComponent<MeshRenderer>().sharedMaterial =
+                isFoam ? foamMaterial : bicarbonateMaterial;
+            Object.Destroy(particle.GetComponent<Collider>());
+        }
+
+        return group;
+    }
+
+    private static void CreateCrystal(
+        Transform parent,
+        string objectName,
+        Vector3 position,
+        float size,
+        Material material,
+        int index)
+    {
+        GameObject crystal = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        crystal.name = objectName;
+        crystal.transform.SetParent(parent, false);
+        crystal.transform.localPosition = position;
+        crystal.transform.localRotation = Quaternion.Euler(index * 17f, index * 31f, index * 13f);
+        crystal.transform.localScale = new Vector3(size, size * 0.65f, size * 0.8f);
+        crystal.GetComponent<MeshRenderer>().sharedMaterial = material;
+        Object.Destroy(crystal.GetComponent<Collider>());
+    }
+
+    private static Mesh CreatePotMesh()
+    {
+        const int segments = 32;
+        const float outerRadius = 0.21f;
+        const float innerRadius = 0.185f;
+        const float bottom = -0.11f;
+        const float top = 0.11f;
+        List<Vector3> vertices = new List<Vector3>(segments * 4 + 1);
+        List<int> triangles = new List<int>(segments * 24);
+
+        for (int i = 0; i < segments; i++)
+        {
+            float angle = i * Mathf.PI * 2f / segments;
+            float x = Mathf.Cos(angle);
+            float z = Mathf.Sin(angle);
+            vertices.Add(new Vector3(x * outerRadius, bottom, z * outerRadius));
+            vertices.Add(new Vector3(x * outerRadius, top, z * outerRadius));
+            vertices.Add(new Vector3(x * innerRadius, top, z * innerRadius));
+            vertices.Add(new Vector3(x * innerRadius, bottom, z * innerRadius));
+        }
+
+        int bottomCenter = vertices.Count;
+        vertices.Add(new Vector3(0f, bottom, 0f));
+        for (int i = 0; i < segments; i++)
+        {
+            int next = (i + 1) % segments;
+            int current = i * 4;
+            int following = next * 4;
+            AddTriangle(triangles, current, current + 1, following + 1);
+            AddTriangle(triangles, current, following + 1, following);
+            AddTriangle(triangles, current + 1, current + 2, following + 2);
+            AddTriangle(triangles, current + 1, following + 2, following + 1);
+            AddTriangle(triangles, current + 2, current + 3, following + 3);
+            AddTriangle(triangles, current + 2, following + 3, following + 2);
+            AddTriangle(triangles, current, following, following + 3);
+            AddTriangle(triangles, current, following + 3, current + 3);
+            AddTriangle(triangles, bottomCenter, following + 3, current + 3);
+        }
+
+        Mesh mesh = new Mesh();
+        mesh.name = "Open laboratory pot";
+        mesh.SetVertices(vertices);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    private static Mesh CreateBottleNeckMesh()
+    {
+        const int segments = 24;
+        const float outerRadius = 0.025f;
+        const float innerRadius = 0.018f;
+        const float height = 0.07f;
+        List<Vector3> vertices = new List<Vector3>(segments * 4);
+        List<int> triangles = new List<int>(segments * 12);
+
+        for (int i = 0; i < segments; i++)
+        {
+            float angle = i * Mathf.PI * 2f / segments;
+            float x = Mathf.Cos(angle);
+            float z = Mathf.Sin(angle);
+            vertices.Add(new Vector3(x * outerRadius, 0f, z * outerRadius));
+            vertices.Add(new Vector3(x * outerRadius, height, z * outerRadius));
+            vertices.Add(new Vector3(x * innerRadius, height, z * innerRadius));
+            vertices.Add(new Vector3(x * innerRadius, 0f, z * innerRadius));
+        }
+
+        for (int i = 0; i < segments; i++)
+        {
+            int next = (i + 1) % segments;
+            int current = i * 4;
+            int following = next * 4;
+            AddTriangle(triangles, current, current + 1, following + 1);
+            AddTriangle(triangles, current, following + 1, following);
+            AddTriangle(triangles, current + 1, current + 2, following + 2);
+            AddTriangle(triangles, current + 1, following + 2, following + 1);
+            AddTriangle(triangles, current + 2, current + 3, following + 3);
+            AddTriangle(triangles, current + 2, following + 3, following + 2);
+        }
+
+        Mesh mesh = new Mesh();
+        mesh.name = "Open water flask neck";
+        mesh.SetVertices(vertices);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    private static void AddTriangle(List<int> triangles, int first, int second, int third)
+    {
+        triangles.Add(first);
+        triangles.Add(second);
+        triangles.Add(third);
     }
 
     private void RefreshInstruction()
@@ -344,7 +768,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         return label;
     }
 
-    private static Material CreateMaterial(Color color)
+    private static Material CreateMaterial(Color color, float smoothness = 0.5f, float metallic = 0f)
     {
         Shader shader = Shader.Find("Standard");
         if (shader == null)
@@ -354,6 +778,27 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
         Material material = new Material(shader);
         material.color = color;
+        material.SetFloat("_Glossiness", smoothness);
+        material.SetFloat("_Metallic", metallic);
+        return material;
+    }
+
+    private static Material CreateGlassMaterial()
+    {
+        return CreateTransparentMaterial(new Color32(220, 237, 232, 85), 0.95f);
+    }
+
+    private static Material CreateTransparentMaterial(Color color, float smoothness)
+    {
+        Material material = CreateMaterial(color, smoothness);
+        material.SetFloat("_Mode", 3f);
+        material.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+        material.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+        material.SetInt("_ZWrite", 0);
+        material.DisableKeyword("_ALPHATEST_ON");
+        material.EnableKeyword("_ALPHABLEND_ON");
+        material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+        material.renderQueue = (int)RenderQueue.Transparent;
         return material;
     }
 }

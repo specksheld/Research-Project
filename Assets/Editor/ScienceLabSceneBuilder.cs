@@ -303,9 +303,9 @@ public static class ScienceLabSceneBuilder
         labGlassMaterial = GetOrCreateMaterial(
             "LabGlass", new Color32(190, 224, 216, 110), true);
         chemicalBlueMaterial = GetOrCreateMaterial(
-            "LabChemicalBlue", new Color32(65, 150, 178, 220));
+            "LabChemicalBlue", new Color32(65, 150, 178, 220), true);
         chemicalAmberMaterial = GetOrCreateMaterial(
-            "LabChemicalAmber", new Color32(218, 157, 65, 230));
+            "LabChemicalAmber", new Color32(218, 157, 65, 230), true);
         safetyRedMaterial = GetOrCreateMaterial(
             "LabSafetyRed", new Color32(190, 62, 48, 255));
         exteriorWallMaterial = GetOrCreateMaterial(
