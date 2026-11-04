@@ -23,6 +23,24 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
     private const float StepMarkerHeight = 0.42f;
     private const float StepMarkerBobAmount = 0.06f;
+    private const float OverheatWarningTime = 12f;
+    private const float FireStartTime = 18f;
+    private const float FireBurnoutDuration = 50f;
+    private const float FireExtinguishDuration = 2f;
+    private const float FireExtinguisherRange = 7f;
+    private static readonly Vector3[] FireSpreadPositions =
+    {
+        new Vector3(8.15f, 1.15f, 2.5f),
+        new Vector3(7.1f, 1.2f, 2.7f),
+        new Vector3(9.4f, 1.25f, 3.8f),
+        new Vector3(11.9f, 1.2f, 1.2f),
+        new Vector3(10.4f, 1.2f, -1.6f),
+        new Vector3(7f, 1.2f, -1.4f),
+        new Vector3(5.5f, 1.2f, 1.2f),
+        new Vector3(2.8f, 1.2f, 2.5f),
+        new Vector3(-1.5f, 1.2f, 1.5f),
+        new Vector3(1f, 1.2f, -2f)
+    };
     private const float InitialSugar = 0.24f;
     private const float InitialWater = 0.65f;
     private const float InitialBicarbonate = 0.18f;
@@ -36,6 +54,20 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
     private Camera playerCamera;
     private Text instructionLabel;
+    private Text fireAlertLabel;
+    private CanvasGroup fireAlertGroup;
+    private GameObject fireFailureOverlay;
+    private Transform fireVisualRoot;
+    private Transform fireExtinguisher;
+    private GameObject[] fireVisuals;
+    private readonly List<Transform> fireFlames = new List<Transform>();
+    private readonly List<Vector3> fireFlameBaseScales = new List<Vector3>();
+    private Transform labRoot;
+    private LineRenderer extinguisherStream;
+    private Material fireOuterMaterial;
+    private Material fireInnerMaterial;
+    private Material smokeMaterial;
+    private Material extinguisherStreamMaterial;
     private int currentStep;
     private readonly Transform[] stepTargets = new Transform[11];
     private readonly Collider[] stepTargetColliders = new Collider[11];
@@ -80,6 +112,10 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private float mixtureReadyAt;
     private bool isHeating;
     private float heatingTime;
+    private bool isFireActive;
+    private bool roomBurnedOut;
+    private float fireStartedAt;
+    private float extinguisherProgress;
 
     public void Initialize(Camera cameraToTrack)
     {
@@ -111,7 +147,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         bicarbonateMaterial = CreateMaterial(new Color32(239, 238, 224, 255), 0.18f, 0f);
         foamMaterial = CreateMaterial(new Color32(250, 224, 167, 255), 0.88f, 0f);
         heaterGlowMaterial = CreateMaterial(new Color32(88, 52, 43, 255), 0.8f);
-        Transform labRoot = GameObject.Find("Science Lab")?.transform;
+        labRoot = GameObject.Find("Science Lab")?.transform;
         if (labRoot == null)
         {
             Debug.LogError("Caramel candy tutorial requires the Science Lab room.");
@@ -132,6 +168,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         CreateExperimentStation();
         CreateSugarContainer();
         CreateWaterContainer();
+        CreateFireSystem();
         RefreshInstruction();
     }
 
@@ -139,12 +176,16 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     {
         UpdatePouring();
         UpdateHeating();
+        UpdateFire();
         UpdateStepMarker();
     }
 
     public void TryAdvance(int targetStepIndex, Transform hand)
     {
-        if (targetStepIndex != currentStep || currentStep >= instructions.Length)
+        if (isFireActive
+            || roomBurnedOut
+            || targetStepIndex != currentStep
+            || currentStep >= instructions.Length)
         {
             return;
         }
@@ -307,6 +348,67 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             new Color32(220, 230, 219, 255));
         SetTopLeftLabelLayout(instructionLabel.rectTransform);
         instructionLabel.alignment = TextAnchor.UpperLeft;
+
+        GameObject fireAlert = CreateFireAlertPanel(canvasTransform);
+        fireAlertGroup = fireAlert.GetComponent<CanvasGroup>();
+        fireAlertLabel = fireAlert.GetComponentInChildren<Text>();
+        fireAlert.SetActive(false);
+
+        GameObject failurePanel = new GameObject(
+            "Fire game over overlay",
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(Image));
+        RectTransform failureRect = failurePanel.GetComponent<RectTransform>();
+        failureRect.SetParent(canvasTransform, false);
+        failureRect.anchorMin = Vector2.zero;
+        failureRect.anchorMax = Vector2.one;
+        failureRect.offsetMin = Vector2.zero;
+        failureRect.offsetMax = Vector2.zero;
+        failurePanel.GetComponent<Image>().color = new Color(0.08f, 0.015f, 0.01f, 0.88f);
+        Text failureLabel = CreateLabel(
+            failureRect,
+            "Fire game over text",
+            "火災が部屋全体に広がった\n実験失敗",
+            Vector2.zero,
+            new Vector2(900f, 220f),
+            42,
+            FontStyle.Bold,
+            new Color32(255, 225, 210, 255));
+        failureLabel.alignment = TextAnchor.MiddleCenter;
+        failurePanel.SetActive(false);
+        fireFailureOverlay = failurePanel;
+    }
+
+    private GameObject CreateFireAlertPanel(Transform canvasTransform)
+    {
+        GameObject alert = new GameObject(
+            "Fire alert",
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(Image),
+            typeof(CanvasGroup));
+        RectTransform alertRect = alert.GetComponent<RectTransform>();
+        alertRect.SetParent(canvasTransform, false);
+        alertRect.anchorMin = new Vector2(0.5f, 0f);
+        alertRect.anchorMax = new Vector2(0.5f, 0f);
+        alertRect.pivot = new Vector2(0.5f, 0f);
+        alertRect.anchoredPosition = new Vector2(0f, 190f);
+        alertRect.sizeDelta = new Vector2(760f, 106f);
+        alert.GetComponent<Image>().color = new Color(0.3f, 0.035f, 0.015f, 0.94f);
+        alert.GetComponent<Image>().raycastTarget = false;
+        alert.GetComponent<CanvasGroup>().alpha = 1f;
+        Text label = CreateLabel(
+            alertRect,
+            "Fire alert text",
+            string.Empty,
+            Vector2.zero,
+            new Vector2(720f, 96f),
+            24,
+            FontStyle.Bold,
+            new Color32(255, 240, 225, 255));
+        label.alignment = TextAnchor.MiddleCenter;
+        return alert;
     }
 
     private static void SetTopLeftLabelLayout(RectTransform labelTransform)
@@ -410,6 +512,265 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         heatingSurface.transform.localScale = new Vector3(0.44f, 0.015f, 0.44f);
         heatingSurface.GetComponent<MeshRenderer>().sharedMaterial = heaterGlowMaterial;
         Object.Destroy(heatingSurface.GetComponent<Collider>());
+    }
+
+    private void CreateFireSystem()
+    {
+        fireExtinguisher = GameObject.Find("Fire extinguisher")?.transform;
+        fireOuterMaterial = CreateMaterial(new Color32(255, 91, 18, 255), 0.35f);
+        fireInnerMaterial = CreateMaterial(new Color32(255, 208, 64, 255), 0.25f);
+        smokeMaterial = CreateMaterial(new Color32(56, 49, 45, 205), 0.15f);
+        extinguisherStreamMaterial = CreateMaterial(new Color32(240, 244, 231, 210), 0.2f);
+        ConfigureEmission(fireOuterMaterial, new Color32(255, 74, 12, 255));
+        ConfigureEmission(fireInnerMaterial, new Color32(255, 190, 48, 255));
+
+        fireVisualRoot = new GameObject("Virtual fire effects").transform;
+        fireVisualRoot.SetParent(labRoot, false);
+        fireVisuals = new GameObject[FireSpreadPositions.Length];
+        for (int i = 0; i < FireSpreadPositions.Length; i++)
+        {
+            GameObject cluster = new GameObject("Fire spread " + (i + 1));
+            cluster.transform.SetParent(fireVisualRoot, false);
+            cluster.transform.position = FireSpreadPositions[i];
+            fireVisuals[i] = cluster;
+
+            CreateFireOrb(
+                cluster.transform,
+                "Outer flame",
+                new Vector3(0f, 0.24f, 0f),
+                new Vector3(0.42f, 0.64f, 0.42f),
+                fireOuterMaterial,
+                true);
+            CreateFireOrb(
+                cluster.transform,
+                "Inner flame",
+                new Vector3(0f, 0.25f, 0f),
+                new Vector3(0.22f, 0.42f, 0.22f),
+                fireInnerMaterial,
+                true);
+            CreateFireOrb(
+                cluster.transform,
+                "Flame tip",
+                new Vector3(0.12f, 0.57f, 0f),
+                new Vector3(0.17f, 0.36f, 0.17f),
+                fireOuterMaterial,
+                true);
+            CreateFireOrb(
+                cluster.transform,
+                "Smoke",
+                new Vector3(0f, 0.9f, 0f),
+                new Vector3(0.48f, 0.38f, 0.48f),
+                smokeMaterial,
+                false);
+            cluster.SetActive(false);
+        }
+
+        GameObject extinguisherStreamObject = new GameObject("Virtual extinguisher spray");
+        extinguisherStream = extinguisherStreamObject.AddComponent<LineRenderer>();
+        extinguisherStream.positionCount = 2;
+        extinguisherStream.useWorldSpace = true;
+        extinguisherStream.startWidth = 0.09f;
+        extinguisherStream.endWidth = 0.16f;
+        extinguisherStream.startColor = new Color32(242, 245, 231, 220);
+        extinguisherStream.endColor = new Color32(242, 245, 231, 40);
+        extinguisherStream.sharedMaterial = extinguisherStreamMaterial;
+        extinguisherStream.enabled = false;
+    }
+
+    private static void ConfigureEmission(Material material, Color color)
+    {
+        if (material.HasProperty("_EmissionColor"))
+        {
+            material.SetColor("_EmissionColor", color);
+            material.EnableKeyword("_EMISSION");
+        }
+    }
+
+    private void CreateFireOrb(
+        Transform parent,
+        string objectName,
+        Vector3 localPosition,
+        Vector3 localScale,
+        Material material,
+        bool animate)
+    {
+        GameObject orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        orb.name = objectName;
+        orb.transform.SetParent(parent, false);
+        orb.transform.localPosition = localPosition;
+        orb.transform.localScale = localScale;
+        orb.GetComponent<MeshRenderer>().sharedMaterial = material;
+        Object.Destroy(orb.GetComponent<Collider>());
+        if (animate)
+        {
+            fireFlames.Add(orb.transform);
+            fireFlameBaseScales.Add(localScale);
+        }
+    }
+
+    public void UpdateFireExtinguisherSpray(
+        QuestGrabbable extinguisher,
+        Transform aim,
+        bool spraying)
+    {
+        if (!isFireActive
+            || roomBurnedOut
+            || !spraying
+            || extinguisher == null
+            || extinguisher.gameObject.name != "Fire extinguisher"
+            || aim == null)
+        {
+            extinguisherProgress = 0f;
+            if (extinguisherStream != null)
+            {
+                extinguisherStream.enabled = false;
+            }
+
+            return;
+        }
+
+        Transform target = FindAimedFire(aim);
+        if (target == null)
+        {
+            extinguisherProgress = 0f;
+            extinguisherStream.enabled = false;
+            return;
+        }
+
+        extinguisherProgress += Time.deltaTime;
+        extinguisherStream.enabled = true;
+        extinguisherStream.SetPosition(0, aim.position + aim.forward * 0.3f);
+        extinguisherStream.SetPosition(1, target.position + Vector3.up * 0.25f);
+        if (extinguisherProgress >= FireExtinguishDuration)
+        {
+            ExtinguishFire();
+        }
+    }
+
+    private Transform FindAimedFire(Transform aim)
+    {
+        Transform bestTarget = null;
+        float bestAlignment = 0.86f;
+        for (int i = 0; i < fireVisuals.Length; i++)
+        {
+            if (!fireVisuals[i].activeSelf)
+            {
+                continue;
+            }
+
+            Vector3 direction = fireVisuals[i].transform.position - aim.position;
+            float distance = direction.magnitude;
+            if (distance > FireExtinguisherRange || distance < 0.1f)
+            {
+                continue;
+            }
+
+            float alignment = Vector3.Dot(aim.forward, direction / distance);
+            if (alignment > bestAlignment)
+            {
+                bestAlignment = alignment;
+                bestTarget = fireVisuals[i].transform;
+            }
+        }
+
+        return bestTarget;
+    }
+
+    private void UpdateFire()
+    {
+        for (int i = 0; i < fireFlames.Count; i++)
+        {
+            float flicker = 0.86f + Mathf.Sin(Time.time * 12f + i * 1.7f) * 0.14f;
+            fireFlames[i].localScale = fireFlameBaseScales[i] * flicker;
+        }
+
+        if (!isFireActive)
+        {
+            return;
+        }
+
+        float elapsed = Time.time - fireStartedAt;
+        for (int i = 1; i < fireVisuals.Length; i++)
+        {
+            float spreadAt = (FireBurnoutDuration - 5f) * i / (fireVisuals.Length - 1f);
+            if (elapsed >= spreadAt)
+            {
+                fireVisuals[i].SetActive(true);
+            }
+        }
+
+        if (fireAlertLabel != null)
+        {
+            int remaining = Mathf.CeilToInt(FireBurnoutDuration - elapsed);
+            fireAlertLabel.text = "火災発生！消火器を持って炎に向けて操作してください\n"
+                + "部屋が全焼するまで: " + Mathf.Max(remaining, 0) + " 秒";
+        }
+
+        if (elapsed >= FireBurnoutDuration)
+        {
+            BurnOutRoom();
+        }
+    }
+
+    private void StartFire()
+    {
+        isHeating = false;
+        isFireActive = true;
+        fireStartedAt = Time.time;
+        extinguisherProgress = 0f;
+        heaterGlowMaterial.color = new Color32(190, 32, 13, 255);
+        fireVisuals[0].SetActive(true);
+        if (instructionLabel != null)
+        {
+            instructionLabel.text = "加熱しすぎで火災が発生した！";
+        }
+
+        fireAlertGroup.gameObject.SetActive(true);
+    }
+
+    private void ExtinguishFire()
+    {
+        isFireActive = false;
+        extinguisherProgress = 0f;
+        extinguisherStream.enabled = false;
+        for (int i = 0; i < fireVisuals.Length; i++)
+        {
+            fireVisuals[i].SetActive(false);
+        }
+
+        heaterGlowMaterial.color = new Color32(88, 52, 43, 255);
+        fireAlertGroup.gameObject.SetActive(false);
+        RefreshInstruction();
+    }
+
+    private void BurnOutRoom()
+    {
+        isFireActive = false;
+        roomBurnedOut = true;
+        extinguisherStream.enabled = false;
+        for (int i = 0; i < fireVisuals.Length; i++)
+        {
+            fireVisuals[i].SetActive(true);
+        }
+
+        Renderer[] roomRenderers = labRoot.GetComponentsInChildren<Renderer>(true);
+        MaterialPropertyBlock burnedBlock = new MaterialPropertyBlock();
+        Color burnedColor = new Color32(47, 33, 29, 255);
+        foreach (Renderer roomRenderer in roomRenderers)
+        {
+            if (roomRenderer.transform.IsChildOf(fireVisualRoot))
+            {
+                continue;
+            }
+
+            roomRenderer.GetPropertyBlock(burnedBlock);
+            burnedBlock.SetColor("_Color", burnedColor);
+            burnedBlock.SetColor("_BaseColor", burnedColor);
+            roomRenderer.SetPropertyBlock(burnedBlock);
+        }
+
+        fireAlertGroup.gameObject.SetActive(false);
+        fireFailureOverlay.SetActive(true);
     }
 
     private void PickUp(Transform item, Transform hand)
@@ -801,6 +1162,14 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             new Color32(221, 193, 139, 255),
             new Color32(176, 91, 39, 255),
             progress);
+        if (heatingTime >= FireStartTime)
+        {
+            StartFire();
+        }
+        else if (heatingTime >= OverheatWarningTime && instructionLabel != null)
+        {
+            instructionLabel.text = "過加熱です！今すぐ加熱を止めてください";
+        }
     }
 
     private void StopHeating()
@@ -1048,8 +1417,10 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             return;
         }
 
-        Transform target = stepTargets[currentStep];
-        Collider targetCollider = stepTargetColliders[currentStep];
+        Transform target = isFireActive ? fireExtinguisher : stepTargets[currentStep];
+        Collider targetCollider = isFireActive
+            ? fireExtinguisher == null ? null : fireExtinguisher.GetComponent<Collider>()
+            : stepTargetColliders[currentStep];
         if (target == null || targetCollider == null || !target.gameObject.activeInHierarchy)
         {
             stepMarker.gameObject.SetActive(false);

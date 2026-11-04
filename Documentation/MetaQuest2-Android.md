@@ -41,6 +41,12 @@ ARM64, IL2CPP, and Android API 29 or later.
 - Left thumbstick: move relative to the headset's facing direction.
 - Right thumbstick left/right: snap-turn by 35 degrees.
 - Keyboard F5: switch between first-person and third-person views.
+- Press **Esc** in the Unity Editor, or the controller menu button (left
+  controller **X** as a fallback) on Quest 2, to open the centered pause menu.
+  It has **Resume**, **Settings**, **Reset**, and **Quit** actions. Settings let
+  you adjust movement speed and swap the Quest trigger/grip actions on all
+  platforms. On PC, you can also adjust mouse sensitivity and remap movement,
+  pickup, and extinguisher keys. Settings are saved between runs.
 - Trigger: point either controller at a door or window and press to open or
   close it.
 - Grip: hold a nearby beaker, flask, test tube, or other experiment item; release
@@ -51,6 +57,10 @@ ARM64, IL2CPP, and Android API 29 or later.
 - The player's hands follow the tracked Quest 2 controllers.
 - The caramel candy tutorial creates an adjoining material store through the
   right side of the lab; the **NaHCO3** jar is on its labeled shelf.
+- If heating is left on too long, a virtual fire spreads through the lab. Pick
+  up the extinguisher, aim at a flame, and hold the controller trigger to put it
+  out before the room burns down. In the Unity Editor, hold **F** while aiming
+  at a flame.
 - In the Unity Editor, press **E** to pick up the item in the center of the view
 - Use **WASD** to move, hold the right mouse button and move the mouse to look
   around, and left-click quest targets to interact. Left-click ordinary items
