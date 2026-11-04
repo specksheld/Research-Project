@@ -21,6 +21,7 @@ public sealed class QuestPlayerController : MonoBehaviour
 
     private CharacterController characterController;
     private TrackedPoseDriver trackedPoseDriver;
+    private CaramelCandyTutorial caramelCandyTutorial;
     private InputDevice leftController;
     private InputDevice rightController;
     private Vector3 leftShoulder;
@@ -69,6 +70,13 @@ public sealed class QuestPlayerController : MonoBehaviour
         }
 
         SetDesktopMode(Application.isEditor && !XRSettings.isDeviceActive);
+        caramelCandyTutorial = GetComponent<CaramelCandyTutorial>();
+        if (caramelCandyTutorial == null)
+        {
+            caramelCandyTutorial = gameObject.AddComponent<CaramelCandyTutorial>();
+        }
+
+        caramelCandyTutorial.Initialize(playerCamera);
     }
 
     private void Update()
@@ -87,6 +95,11 @@ public sealed class QuestPlayerController : MonoBehaviour
         if (isDesktopMode)
         {
             UpdateDesktopLook();
+            if (Input.GetMouseButtonDown(0) && playerCamera != null)
+            {
+                TryInteract(playerCamera.ScreenPointToRay(Input.mousePosition), null);
+            }
+
             UpdateMovement(
                 new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")),
                 Vector2.zero);
@@ -341,8 +354,25 @@ public sealed class QuestPlayerController : MonoBehaviour
 
     private void TryInteract(Transform hand)
     {
-        if (hand == null || !Physics.Raycast(hand.position, hand.forward, out RaycastHit hit, interactionDistance))
+        if (hand == null)
         {
+            return;
+        }
+
+        TryInteract(new Ray(hand.position, hand.forward), hand);
+    }
+
+    private void TryInteract(Ray ray, Transform hand)
+    {
+        if (!Physics.Raycast(ray, out RaycastHit hit, interactionDistance))
+        {
+            return;
+        }
+
+        CaramelCandyQuestTarget questTarget = hit.collider.GetComponentInParent<CaramelCandyQuestTarget>();
+        if (questTarget != null)
+        {
+            questTarget.Interact(hand);
             return;
         }
 
