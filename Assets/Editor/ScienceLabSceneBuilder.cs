@@ -1202,6 +1202,7 @@ public static class ScienceLabSceneBuilder
         hair.GetComponent<MeshRenderer>().sharedMaterial = humanHairMaterial;
         Object.DestroyImmediate(hair.GetComponent<SphereCollider>());
 
+        CreateAvatarCapsule(
             "Human chest", figure.transform, new Vector3(0f, 1.2f, 0f),
             new Vector3(0.42f, 0.54f, 0.24f), avatarCoatMaterial);
         CreateAvatarCapsule(
