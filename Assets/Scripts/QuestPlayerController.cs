@@ -312,17 +312,8 @@ public sealed class QuestPlayerController : MonoBehaviour
 
     private void OnDeviceDisconnected(InputDevice device)
     {
-        if (device.deviceId == leftController.deviceId)
-        {
-            leftController = default;
-        }
-
-        if (device.deviceId == rightController.deviceId)
-        {
-            rightController = default;
-        }
-
-        RefreshDevices();
+        leftController = default;
+        rightController = default;
     }
 
     private void SetDesktopMode(bool enabled)
