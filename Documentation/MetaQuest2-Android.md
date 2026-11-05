@@ -12,16 +12,14 @@ ARM64, IL2CPP, and Android API 29 or later.
    Unity Hub if they are not already installed.
 3. In **Edit > Project Settings > Player > Other Settings**, set **Active
    Input Handling** to **Both**, then restart the editor if Unity prompts you.
-   This preserves existing mouse input while enabling the Input System used by
-   XR controller interactions.
+  This preserves existing mouse input while enabling the legacy XR input API
+  used by the controller scripts.
 4. In **Edit > Project Settings > XR Plug-in Management**, select the Android
-   tab and enable **OpenXR**.
-   5. In the Android OpenXR settings, find **Interaction Profiles** and add the
-      **Oculus Touch Controller Profile**. In the OpenXR feature list, enable
-      **Meta Quest Support** and make sure **Quest 2** is selected in its target
-      device list. Disable Quest and Quest Pro there only if this build should be
-      restricted to Quest 2. Do not enable the deprecated **Oculus Quest Support**
-      feature.
+  tab and verify that **OpenXR** is enabled. The project includes an Android
+  OpenXR Loader configuration with automatic initialization enabled.
+5. In the Android OpenXR settings, verify that **Oculus Touch Controller
+  Profile** and **Meta Quest Support** are enabled, with **Quest 2** selected.
+  The deprecated **Oculus Quest Support** feature should remain disabled.
 6. In **File > Build Settings**, select **Android** and choose **Switch
    Platform**.
 7. Generate the room with **Tools > Research Project > Create Science Lab
@@ -36,10 +34,10 @@ ARM64, IL2CPP, and Android API 29 or later.
 
 ## Quest 2 controls
 
-- Title screen: aim either controller at **START** and press its trigger. In
-   the Unity Editor, the button can also be clicked with the mouse.
+- Title screen: press **A/X** or either controller's trigger to start. In the
+  Unity Editor, the button can also be clicked with the mouse.
 - Left thumbstick: move relative to the headset's facing direction.
-- Right thumbstick left/right: snap-turn by 35 degrees.
+- Right thumbstick left/right: smooth turn at up to 45 degrees per second.
 - Keyboard F5: switch between first-person and third-person views.
 - Press **Esc** in the Unity Editor, or the controller menu button (left
   controller **X** as a fallback) on Quest 2, to open the centered pause menu.

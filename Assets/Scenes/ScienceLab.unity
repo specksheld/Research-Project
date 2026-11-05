@@ -6207,10 +6207,10 @@ MonoBehaviour:
   rightUpperArm: {fileID: 0}
   rightForearm: {fileID: 0}
   moveSpeed: 2.5
-  snapTurnAngle: 35
+  smoothTurnSpeed: 45
   interactionDistance: 3
   desktopLookSensitivity: 2
-  grabRadius: 0.18
+  grabRadius: 0.28
 --- !u!143 &676728956
 CharacterController:
   m_ObjectHideFlags: 0

@@ -35,10 +35,10 @@ public sealed class QuestPlayerController : MonoBehaviour
     [SerializeField] private Transform rightUpperArm;
     [SerializeField] private Transform rightForearm;
     [SerializeField] private float moveSpeed = 2.5f;
-    [SerializeField] private float snapTurnAngle = 35f;
+    [SerializeField] private float smoothTurnSpeed = 45f;
     [SerializeField] private float interactionDistance = 3f;
     [SerializeField] private float desktopLookSensitivity = DefaultDesktopLookSensitivity;
-    [SerializeField] private float grabRadius = 0.18f;
+    [SerializeField] private float grabRadius = 0.28f;
 
     private CharacterController characterController;
     private TrackedPoseDriver trackedPoseDriver;
@@ -49,7 +49,6 @@ public sealed class QuestPlayerController : MonoBehaviour
     private Vector3 rightShoulder;
     private Vector3 firstPersonCameraOffset;
     private float verticalSpeed;
-    private float snapTurnCooldown;
     private bool isThirdPerson;
     private float desktopPitch;
     private bool isDesktopMode;
@@ -63,6 +62,8 @@ public sealed class QuestPlayerController : MonoBehaviour
     private Vector3 previousRightHandPosition;
     private Vector3 leftHandVelocity;
     private Vector3 rightHandVelocity;
+    private bool leftHandWasTracked;
+    private bool rightHandWasTracked;
     private bool desktopCursorLocked;
     private KeyCode moveForwardKey = KeyCode.W;
     private KeyCode moveBackwardKey = KeyCode.S;
@@ -98,11 +99,16 @@ public sealed class QuestPlayerController : MonoBehaviour
 
     private void OnEnable()
     {
+        InputDevices.deviceConnected += OnDeviceConnected;
+        InputDevices.deviceDisconnected += OnDeviceDisconnected;
+        RefreshDevices();
         Application.onBeforeRender += KeepCameraInsideCharacterController;
     }
 
     private void OnDisable()
     {
+        InputDevices.deviceConnected -= OnDeviceConnected;
+        InputDevices.deviceDisconnected -= OnDeviceDisconnected;
         Application.onBeforeRender -= KeepCameraInsideCharacterController;
         SetDesktopCursorLocked(false);
         SetPauseMenuVisible(false);
@@ -237,10 +243,16 @@ public sealed class QuestPlayerController : MonoBehaviour
             RefreshDevices();
         }
 
-        UpdateTrackedHand(leftController, leftHand, leftShoulder, leftUpperArm, leftForearm, true);
-        UpdateTrackedHand(rightController, rightHand, rightShoulder, rightUpperArm, rightForearm, false);
-        UpdateHandVelocity(leftHand, ref previousLeftHandPosition, ref leftHandVelocity);
-        UpdateHandVelocity(rightHand, ref previousRightHandPosition, ref rightHandVelocity);
+        bool leftHandTracked = UpdateTrackedHand(
+            leftController, leftHand, leftShoulder, leftUpperArm, leftForearm, true);
+        bool rightHandTracked = UpdateTrackedHand(
+            rightController, rightHand, rightShoulder, rightUpperArm, rightForearm, false);
+        UpdateTrackedHandVelocity(
+            leftHand, leftHandTracked, ref leftHandWasTracked,
+            ref previousLeftHandPosition, ref leftHandVelocity);
+        UpdateTrackedHandVelocity(
+            rightHand, rightHandTracked, ref rightHandWasTracked,
+            ref previousRightHandPosition, ref rightHandVelocity);
         Vector2 movementInput = Vector2.zero;
         Vector2 turnInput = Vector2.zero;
         leftController.TryGetFeatureValue(CommonUsages.primary2DAxis, out movementInput);
@@ -291,6 +303,26 @@ public sealed class QuestPlayerController : MonoBehaviour
     {
         leftController = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
         rightController = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+    }
+
+    private void OnDeviceConnected(InputDevice device)
+    {
+        RefreshDevices();
+    }
+
+    private void OnDeviceDisconnected(InputDevice device)
+    {
+        if (device.deviceId == leftController.deviceId)
+        {
+            leftController = default;
+        }
+
+        if (device.deviceId == rightController.deviceId)
+        {
+            rightController = default;
+        }
+
+        RefreshDevices();
     }
 
     private void SetDesktopMode(bool enabled)
@@ -1144,7 +1176,7 @@ public sealed class QuestPlayerController : MonoBehaviour
         }
     }
 
-    private static void UpdateTrackedHand(
+    private bool UpdateTrackedHand(
         InputDevice device,
         Transform hand,
         Vector3 shoulder,
@@ -1154,38 +1186,57 @@ public sealed class QuestPlayerController : MonoBehaviour
     {
         if (hand == null)
         {
-            return;
+            return false;
         }
 
-        Vector3 handPosition = isLeft
-            ? new Vector3(-0.38f, 1.13f, 0.32f)
-            : new Vector3(0.38f, 1.13f, 0.32f);
-        Quaternion handRotation = Quaternion.identity;
-
-        if (device.isValid)
+        if (!device.isValid
+            || !device.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 trackedPosition)
+            || !device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion trackedRotation))
         {
-            if (device.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 trackedPosition))
-            {
-                handPosition = trackedPosition;
-            }
-
-            if (device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion trackedRotation))
-            {
-                handRotation = trackedRotation;
-            }
+            hand.gameObject.SetActive(false);
+            return false;
         }
 
-        hand.localPosition = handPosition;
-        hand.localRotation = handRotation;
+        Vector3 handPosition = trackedPosition;
+        hand.gameObject.SetActive(true);
+        hand.SetPositionAndRotation(
+            transform.TransformPoint(trackedPosition),
+            transform.rotation * trackedRotation);
 
         if (upperArm == null || forearm == null)
         {
-            return;
+            return true;
         }
 
         Vector3 elbow = Vector3.Lerp(shoulder, handPosition, 0.54f) + new Vector3(0f, -0.035f, 0.08f);
         SetCapsuleSegment(upperArm, shoulder, elbow);
         SetCapsuleSegment(forearm, elbow, handPosition);
+        return true;
+    }
+
+    private static void UpdateTrackedHandVelocity(
+        Transform hand,
+        bool isTracked,
+        ref bool wasTracked,
+        ref Vector3 previousPosition,
+        ref Vector3 velocity)
+    {
+        if (!isTracked || hand == null)
+        {
+            wasTracked = false;
+            velocity = Vector3.zero;
+            return;
+        }
+
+        if (!wasTracked)
+        {
+            previousPosition = hand.position;
+            velocity = Vector3.zero;
+            wasTracked = true;
+            return;
+        }
+
+        UpdateHandVelocity(hand, ref previousPosition, ref velocity);
     }
 
     private void UpdateMovement(Vector2 movementInput, Vector2 turnInput)
@@ -1214,13 +1265,11 @@ public sealed class QuestPlayerController : MonoBehaviour
         Vector3 velocity = movement * moveSpeed + Vector3.up * verticalSpeed;
         characterController.Move(velocity * Time.deltaTime);
 
-        snapTurnCooldown -= Time.deltaTime;
-        if (snapTurnCooldown <= 0f && Mathf.Abs(turnInput.x) > 0.7f)
+        if (Mathf.Abs(turnInput.x) > 0.15f)
         {
-            float angle = Mathf.Sign(turnInput.x) * snapTurnAngle;
+            float angle = turnInput.x * smoothTurnSpeed * Time.deltaTime;
             Vector3 pivot = playerCamera == null ? transform.position : playerCamera.transform.position;
             transform.RotateAround(pivot, Vector3.up, angle);
-            snapTurnCooldown = 0.25f;
         }
     }
 
@@ -1452,7 +1501,7 @@ public sealed class QuestPlayerController : MonoBehaviour
 
     private QuestGrabbable TryGrabNearby(Transform hand)
     {
-        if (hand == null)
+        if (hand == null || !hand.gameObject.activeInHierarchy)
         {
             return null;
         }
@@ -1487,6 +1536,8 @@ public sealed class QuestPlayerController : MonoBehaviour
 
         if (nearest != null && nearest.TryGrab(hand))
         {
+            nearest.transform.localPosition = new Vector3(0f, -0.02f, 0.18f);
+            nearest.transform.localRotation = Quaternion.identity;
             ShowPickupNotification(nearest);
             CaramelCandyQuestTarget questTarget = nearest.GetComponent<CaramelCandyQuestTarget>();
             if (questTarget != null)
