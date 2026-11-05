@@ -528,7 +528,7 @@ GameObject:
   - component: {fileID: 914531676}
   - component: {fileID: 914531675}
   m_Layer: 0
-  m_Name: AIM AT START AND PRESS A TRIGGER
+  m_Name: PRESS A/X OR A TRIGGER TO START
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -587,7 +587,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 1
     m_VerticalOverflow: 1
     m_LineSpacing: 1
-  m_Text: AIM AT START AND PRESS A TRIGGER
+  m_Text: PRESS A/X OR A TRIGGER TO START
 --- !u!222 &914531676
 CanvasRenderer:
   m_ObjectHideFlags: 0

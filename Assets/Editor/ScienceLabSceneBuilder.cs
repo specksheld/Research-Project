@@ -1141,7 +1141,7 @@ public static class ScienceLabSceneBuilder
             canvasTransform, "LEFT STICK: MOVE    RIGHT STICK: TURN", new Vector2(0f, -365f),
             new Vector2(1450f, 80f), 30, FontStyle.Normal, new Color32(226, 232, 221, 255));
         CreateTitleLabel(
-            canvasTransform, "AIM AT START AND PRESS A TRIGGER", new Vector2(0f, -435f),
+            canvasTransform, "PRESS A/X OR A TRIGGER TO START", new Vector2(0f, -435f),
             new Vector2(1450f, 70f), 26, FontStyle.Normal, new Color32(226, 232, 221, 255));
 
         GameObject startButton = GameObject.CreatePrimitive(PrimitiveType.Cube);

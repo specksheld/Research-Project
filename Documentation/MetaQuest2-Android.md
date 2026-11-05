@@ -16,12 +16,12 @@ ARM64, IL2CPP, and Android API 29 or later.
    XR controller interactions.
 4. In **Edit > Project Settings > XR Plug-in Management**, select the Android
    tab and enable **OpenXR**.
-5. In the Android OpenXR settings, find **Interaction Profiles** and add the
-   **Oculus Touch Controller Profile**. In the OpenXR feature list, enable
-   **Meta Quest Support** and make sure **Quest 2** is selected in its target
-   device list. Disable Quest and Quest Pro there only if this build should be
-   restricted to Quest 2. Do not enable the deprecated **Oculus Quest Support**
-   feature.
+   5. In the Android OpenXR settings, find **Interaction Profiles** and add the
+      **Oculus Touch Controller Profile**. In the OpenXR feature list, enable
+      **Meta Quest Support** and make sure **Quest 2** is selected in its target
+      device list. Disable Quest and Quest Pro there only if this build should be
+      restricted to Quest 2. Do not enable the deprecated **Oculus Quest Support**
+      feature.
 6. In **File > Build Settings**, select **Android** and choose **Switch
    Platform**.
 7. Generate the room with **Tools > Research Project > Create Science Lab

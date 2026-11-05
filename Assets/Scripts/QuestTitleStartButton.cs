@@ -7,7 +7,6 @@ using UnityEngine.XR;
 public sealed class QuestTitleStartButton : MonoBehaviour
 {
     private const string ScienceLabSceneName = "ScienceLab";
-    private const float RayDistance = 5f;
 
     private InputDevice leftController;
     private InputDevice rightController;
@@ -37,43 +36,29 @@ public sealed class QuestTitleStartButton : MonoBehaviour
 
     private void UpdateController(InputDevice device, ref bool triggerWasPressed)
     {
-        bool pressed = IsTriggerPressed(device);
+        bool pressed = IsStartPressed(device);
         if (pressed && !triggerWasPressed)
         {
-            TryStartFromController(device);
+            StartScienceLab();
         }
 
         triggerWasPressed = pressed;
     }
 
-    private bool IsTriggerPressed(InputDevice device)
+    private bool IsStartPressed(InputDevice device)
     {
         if (!device.isValid)
         {
             return false;
         }
 
+        bool primaryButtonPressed = device.TryGetFeatureValue(CommonUsages.primaryButton, out bool primaryButtonValue)
+            && primaryButtonValue;
         bool buttonPressed = device.TryGetFeatureValue(CommonUsages.triggerButton, out bool buttonValue)
             && buttonValue;
         bool axisPressed = device.TryGetFeatureValue(CommonUsages.trigger, out float triggerValue)
             && triggerValue > 0.65f;
-        return buttonPressed || axisPressed;
-    }
-
-    private void TryStartFromController(InputDevice device)
-    {
-        if (!device.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position)
-            || !device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation))
-        {
-            return;
-        }
-
-        Ray ray = new Ray(position, rotation * Vector3.forward);
-        if (Physics.Raycast(ray, out RaycastHit hit, RayDistance)
-            && hit.collider.GetComponentInParent<QuestTitleStartButton>() == this)
-        {
-            StartScienceLab();
-        }
+        return primaryButtonPressed || buttonPressed || axisPressed;
     }
 
     private void StartScienceLab()
