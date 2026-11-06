@@ -115,7 +115,16 @@ public sealed class QuestTitleStartButton : MonoBehaviour
             typeof(Canvas),
             typeof(CanvasScaler));
         Canvas canvas = canvasObject.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        Camera debugCamera = Camera.main;
+        if (debugCamera == null)
+        {
+            Destroy(canvasObject);
+            return;
+        }
+
+        canvas.renderMode = RenderMode.ScreenSpaceCamera;
+        canvas.worldCamera = debugCamera;
+        canvas.planeDistance = 0.75f;
         canvas.sortingOrder = 200;
 
         CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();

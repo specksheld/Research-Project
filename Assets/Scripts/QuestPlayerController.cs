@@ -679,7 +679,9 @@ public sealed class QuestPlayerController : MonoBehaviour
             typeof(CanvasScaler),
             typeof(GraphicRaycaster));
         pauseMenuCanvas = canvasObject.GetComponent<Canvas>();
-        pauseMenuCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        pauseMenuCanvas.renderMode = RenderMode.ScreenSpaceCamera;
+        pauseMenuCanvas.worldCamera = playerCamera;
+        pauseMenuCanvas.planeDistance = PauseMenuDistance;
         pauseMenuCanvas.sortingOrder = 100;
         CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -1685,7 +1687,9 @@ public sealed class QuestPlayerController : MonoBehaviour
             typeof(Canvas),
             typeof(CanvasScaler));
         xrDebugCanvas = canvasObject.GetComponent<Canvas>();
-        xrDebugCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        xrDebugCanvas.renderMode = RenderMode.ScreenSpaceCamera;
+        xrDebugCanvas.worldCamera = playerCamera;
+        xrDebugCanvas.planeDistance = 0.75f;
         xrDebugCanvas.sortingOrder = 200;
 
         CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
@@ -1900,7 +1904,9 @@ public sealed class QuestPlayerController : MonoBehaviour
             typeof(Canvas),
             typeof(CanvasScaler));
         Canvas canvas = canvasObject.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.renderMode = RenderMode.ScreenSpaceCamera;
+        canvas.worldCamera = playerCamera;
+        canvas.planeDistance = 0.75f;
         canvas.sortingOrder = 30;
 
         CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();

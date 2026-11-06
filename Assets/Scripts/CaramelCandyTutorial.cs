@@ -320,7 +320,9 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         RectTransform canvasTransform = canvasObject.GetComponent<RectTransform>();
 
         Canvas canvas = canvasObject.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.renderMode = RenderMode.ScreenSpaceCamera;
+        canvas.worldCamera = playerCamera;
+        canvas.planeDistance = 1f;
         canvas.sortingOrder = 20;
 
         CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
