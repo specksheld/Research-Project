@@ -45,6 +45,7 @@ public sealed class QuestPlayerController : MonoBehaviour
     private CaramelCandyTutorial caramelCandyTutorial;
     private InputDevice leftController;
     private InputDevice rightController;
+    private readonly List<InputDevice> controllerDevices = new List<InputDevice>();
     private Vector3 leftShoulder;
     private Vector3 rightShoulder;
     private Vector3 firstPersonCameraOffset;
@@ -303,6 +304,29 @@ public sealed class QuestPlayerController : MonoBehaviour
     {
         leftController = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
         rightController = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+
+        if (leftController.isValid && rightController.isValid)
+        {
+            return;
+        }
+
+        InputDevices.GetDevicesWithCharacteristics(
+            InputDeviceCharacteristics.Controller,
+            controllerDevices);
+        foreach (InputDevice device in controllerDevices)
+        {
+            InputDeviceCharacteristics characteristics = device.characteristics;
+            if (!leftController.isValid
+                && (characteristics & InputDeviceCharacteristics.Left) != 0)
+            {
+                leftController = device;
+            }
+            else if (!rightController.isValid
+                && (characteristics & InputDeviceCharacteristics.Right) != 0)
+            {
+                rightController = device;
+            }
+        }
     }
 
     private void OnDeviceConnected(InputDevice device)

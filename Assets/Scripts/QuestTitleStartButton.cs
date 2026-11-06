@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.XR;
+using System.Collections.Generic;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Collider))]
@@ -10,6 +11,7 @@ public sealed class QuestTitleStartButton : MonoBehaviour
 
     private InputDevice leftController;
     private InputDevice rightController;
+    private readonly List<InputDevice> controllerDevices = new List<InputDevice>();
     private bool leftTriggerWasPressed;
     private bool rightTriggerWasPressed;
 
@@ -23,6 +25,27 @@ public sealed class QuestTitleStartButton : MonoBehaviour
         if (!rightController.isValid)
         {
             rightController = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+        }
+
+        if (!leftController.isValid || !rightController.isValid)
+        {
+            InputDevices.GetDevicesWithCharacteristics(
+                InputDeviceCharacteristics.Controller,
+                controllerDevices);
+            foreach (InputDevice device in controllerDevices)
+            {
+                InputDeviceCharacteristics characteristics = device.characteristics;
+                if (!leftController.isValid
+                    && (characteristics & InputDeviceCharacteristics.Left) != 0)
+                {
+                    leftController = device;
+                }
+                else if (!rightController.isValid
+                    && (characteristics & InputDeviceCharacteristics.Right) != 0)
+                {
+                    rightController = device;
+                }
+            }
         }
 
         UpdateController(leftController, ref leftTriggerWasPressed);
