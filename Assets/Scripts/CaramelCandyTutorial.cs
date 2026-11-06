@@ -328,7 +328,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.matchWidthOrHeight = 0.5f;
+        scaler.matchWidthOrHeight = 1f;
 
         GameObject background = new GameObject(
             "Quest background",
@@ -337,11 +337,11 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             typeof(Image));
         RectTransform backgroundTransform = background.GetComponent<RectTransform>();
         backgroundTransform.SetParent(canvasTransform, false);
-        backgroundTransform.anchorMin = new Vector2(0f, 1f);
-        backgroundTransform.anchorMax = new Vector2(0f, 1f);
-        backgroundTransform.pivot = new Vector2(0f, 1f);
-        backgroundTransform.anchoredPosition = new Vector2(24f, -24f);
-        backgroundTransform.sizeDelta = new Vector2(640f, 280f);
+        backgroundTransform.anchorMin = new Vector2(0.5f, 1f);
+        backgroundTransform.anchorMax = new Vector2(0.5f, 1f);
+        backgroundTransform.pivot = new Vector2(0.5f, 1f);
+        backgroundTransform.anchoredPosition = new Vector2(0f, -90f);
+        backgroundTransform.sizeDelta = new Vector2(560f, 280f);
         background.GetComponent<Image>().color = new Color(0.055f, 0.11f, 0.105f, 0.65f);
         background.GetComponent<Image>().raycastTarget = false;
 
@@ -350,7 +350,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             "Quest title",
             "クエスト：カルメ焼きを制作せよ",
             new Vector2(20f, -18f),
-            new Vector2(600f, 42f),
+            new Vector2(520f, 42f),
             26,
             FontStyle.Bold,
             Color.white);
@@ -362,7 +362,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             "Current instruction",
             string.Empty,
             new Vector2(20f, -64f),
-            new Vector2(600f, 92f),
+            new Vector2(520f, 92f),
             22,
             FontStyle.Normal,
             new Color32(220, 230, 219, 255));
@@ -374,7 +374,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             "Desktop controls hint",
             string.Empty,
             new Vector2(20f, -166f),
-            new Vector2(600f, 100f),
+            new Vector2(520f, 100f),
             18,
             FontStyle.Normal,
             new Color32(190, 210, 204, 255));
