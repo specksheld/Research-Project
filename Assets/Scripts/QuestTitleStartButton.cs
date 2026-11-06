@@ -190,7 +190,6 @@ public sealed class QuestTitleStartButton : MonoBehaviour
         bool hasTrigger = device.TryGetFeatureValue(CommonUsages.trigger, out float trigger);
         bool hasPrimary = device.TryGetFeatureValue(CommonUsages.primaryButton, out bool primary);
         return side + ": detected name=" + device.name
-            + " id=" + device.deviceId
             + " chars=" + device.characteristics
             + " trigger=" + (hasTrigger ? trigger.ToString("F2") : "n/a")
             + " primary=" + (hasPrimary ? primary.ToString() : "n/a");

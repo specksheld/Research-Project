@@ -353,9 +353,8 @@ public sealed class QuestPlayerController : MonoBehaviour
         if (Debug.isDebugBuild)
         {
             Debug.LogFormat(
-                "[XR Input Debug] Connected: {0}, id={1}, characteristics={2}",
+                "[XR Input Debug] Connected: {0}, characteristics={1}",
                 device.name,
-                device.deviceId,
                 device.characteristics);
         }
 
@@ -367,9 +366,8 @@ public sealed class QuestPlayerController : MonoBehaviour
         if (Debug.isDebugBuild)
         {
             Debug.LogFormat(
-                "[XR Input Debug] Disconnected: {0}, id={1}, characteristics={2}",
+                "[XR Input Debug] Disconnected: {0}, characteristics={1}",
                 device.name,
-                device.deviceId,
                 device.characteristics);
         }
 
@@ -1244,9 +1242,11 @@ public sealed class QuestPlayerController : MonoBehaviour
             return false;
         }
 
+        Vector3 trackedPosition = Vector3.zero;
+        Quaternion trackedRotation = Quaternion.identity;
         bool hasPose = device.isValid
-            && device.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 trackedPosition)
-            && device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion trackedRotation);
+            && device.TryGetFeatureValue(CommonUsages.devicePosition, out trackedPosition)
+            && device.TryGetFeatureValue(CommonUsages.deviceRotation, out trackedRotation);
         if (!hasPose)
         {
             hasPose = TryGetTrackedNodePose(node, out trackedPosition, out trackedRotation);
@@ -1782,7 +1782,6 @@ public sealed class QuestPlayerController : MonoBehaviour
         bool hasPosition = device.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position);
         bool hasRotation = device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation);
         xrDebugText.Append("detected name=").Append(device.name)
-            .Append(" id=").Append(device.deviceId)
             .Append(" chars=").Append(device.characteristics)
             .Append(" trigger=").Append(hasTrigger ? trigger.ToString("F2") : "n/a")
             .Append(" grip=").Append(hasGrip ? grip.ToString("F2") : "n/a")
