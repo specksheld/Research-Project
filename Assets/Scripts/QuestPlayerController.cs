@@ -26,6 +26,7 @@ public sealed class QuestPlayerController : MonoBehaviour
     private const float MinimumDesktopLookSensitivity = 0.5f;
     private const float MaximumDesktopLookSensitivity = 8f;
     private const float PauseMenuDistance = 1.5f;
+    private const float XrDebugToggleHoldDuration = 1.2f;
 
     [SerializeField] private Camera playerCamera;
     [SerializeField] private Transform cameraOffset;
@@ -91,7 +92,11 @@ public sealed class QuestPlayerController : MonoBehaviour
     private Text pickupNotificationLabel;
     private CanvasGroup pickupNotificationCanvasGroup;
     private float pickupNotificationHideAt;
+    private Canvas xrDebugCanvas;
     private Text xrDebugLabel;
+    private bool xrDebugModeEnabled;
+    private bool xrDebugToggleLatched;
+    private float xrDebugToggleHeldFor;
     private float nextXrDebugRefreshAt;
     private float nextXrDebugLogAt;
     private readonly StringBuilder xrDebugText = new StringBuilder(768);
@@ -169,6 +174,8 @@ public sealed class QuestPlayerController : MonoBehaviour
         {
             UpdatePauseButton();
         }
+
+        UpdateDebugModeToggle();
 
         if (pauseMenuOpen)
         {
@@ -1672,19 +1679,14 @@ public sealed class QuestPlayerController : MonoBehaviour
 
     private void CreateXrDebugOverlay()
     {
-        if (!Debug.isDebugBuild)
-        {
-            return;
-        }
-
         GameObject canvasObject = new GameObject(
             "XR input debug HUD",
             typeof(RectTransform),
             typeof(Canvas),
             typeof(CanvasScaler));
-        Canvas canvas = canvasObject.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 200;
+        xrDebugCanvas = canvasObject.GetComponent<Canvas>();
+        xrDebugCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        xrDebugCanvas.sortingOrder = 200;
 
         CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -1702,7 +1704,7 @@ public sealed class QuestPlayerController : MonoBehaviour
         panelTransform.anchorMax = new Vector2(0f, 1f);
         panelTransform.pivot = new Vector2(0f, 1f);
         panelTransform.anchoredPosition = new Vector2(20f, -20f);
-        panelTransform.sizeDelta = new Vector2(960f, 360f);
+        panelTransform.sizeDelta = new Vector2(960f, 460f);
         Image background = panel.GetComponent<Image>();
         background.color = new Color(0.015f, 0.025f, 0.035f, 0.88f);
         background.raycastTarget = false;
@@ -1727,11 +1729,65 @@ public sealed class QuestPlayerController : MonoBehaviour
         xrDebugLabel.verticalOverflow = VerticalWrapMode.Overflow;
         xrDebugLabel.color = Color.white;
         xrDebugLabel.raycastTarget = false;
+        xrDebugModeEnabled = Debug.isDebugBuild;
+        xrDebugCanvas.gameObject.SetActive(xrDebugModeEnabled);
+    }
+
+    private void UpdateDebugModeToggle()
+    {
+        if (isDesktopMode)
+        {
+            if (Input.GetKeyDown(KeyCode.F8))
+            {
+                ToggleXrDebugMode();
+            }
+
+            return;
+        }
+
+        bool bothThumbsticksPressed = IsDeviceButtonPressed(
+                leftController, CommonUsages.primary2DAxisClick)
+            && IsDeviceButtonPressed(rightController, CommonUsages.primary2DAxisClick);
+        if (!bothThumbsticksPressed)
+        {
+            xrDebugToggleHeldFor = 0f;
+            xrDebugToggleLatched = false;
+            return;
+        }
+
+        if (xrDebugToggleLatched)
+        {
+            return;
+        }
+
+        xrDebugToggleHeldFor += Time.unscaledDeltaTime;
+        if (xrDebugToggleHeldFor >= XrDebugToggleHoldDuration)
+        {
+            xrDebugToggleLatched = true;
+            ToggleXrDebugMode();
+        }
+    }
+
+    private void ToggleXrDebugMode()
+    {
+        xrDebugModeEnabled = !xrDebugModeEnabled;
+        if (xrDebugCanvas == null)
+        {
+            return;
+        }
+
+        xrDebugCanvas.gameObject.SetActive(xrDebugModeEnabled);
+        if (xrDebugModeEnabled)
+        {
+            nextXrDebugRefreshAt = 0f;
+            nextXrDebugLogAt = 0f;
+        }
     }
 
     private void UpdateXrDebugOverlay()
     {
-        if (xrDebugLabel == null || Time.unscaledTime < nextXrDebugRefreshAt)
+        if (!xrDebugModeEnabled || xrDebugLabel == null
+            || Time.unscaledTime < nextXrDebugRefreshAt)
         {
             return;
         }
@@ -1744,7 +1800,7 @@ public sealed class QuestPlayerController : MonoBehaviour
 
         InputTracking.GetNodeStates(trackedNodeStates);
         xrDebugText.Clear();
-        xrDebugText.AppendLine("XR INPUT DEBUG  (Development Build)");
+        xrDebugText.AppendLine("XR INPUT DEBUG  (both stick clicks: toggle)");
         xrDebugText.Append("Runtime: active=").Append(XRSettings.isDeviceActive)
             .Append(" name=").AppendLine(XRSettings.loadedDeviceName);
         xrDebugText.Append("Mode: desktop=").Append(isDesktopMode)
@@ -1757,6 +1813,8 @@ public sealed class QuestPlayerController : MonoBehaviour
             .Append(leftHand != null && leftHand.gameObject.activeInHierarchy)
             .Append(" right=")
             .AppendLine((rightHand != null && rightHand.gameObject.activeInHierarchy).ToString());
+        AppendHandCameraDebugStatus("Left hand camera", leftHand);
+        AppendHandCameraDebugStatus("Right hand camera", rightHand);
 
         string status = xrDebugText.ToString();
         xrDebugLabel.text = status;
@@ -1810,6 +1868,28 @@ public sealed class QuestPlayerController : MonoBehaviour
         }
 
         xrDebugText.Append(label).AppendLine(": unavailable");
+    }
+
+    private void AppendHandCameraDebugStatus(string label, Transform hand)
+    {
+        if (playerCamera == null || hand == null)
+        {
+            xrDebugText.Append(label).AppendLine(": unavailable");
+            return;
+        }
+
+        Vector3 viewportPosition = playerCamera.WorldToViewportPoint(hand.position);
+        bool inViewport = viewportPosition.z > 0f
+            && viewportPosition.x >= 0f && viewportPosition.x <= 1f
+            && viewportPosition.y >= 0f && viewportPosition.y <= 1f;
+        bool withinClipPlanes = viewportPosition.z >= playerCamera.nearClipPlane
+            && viewportPosition.z <= playerCamera.farClipPlane;
+        float distanceFromNearClip = viewportPosition.z - playerCamera.nearClipPlane;
+        xrDebugText.Append(label)
+            .Append(": viewport(x,y,z)=").Append(viewportPosition.ToString("F2"))
+            .Append(" inViewport=").Append(inViewport)
+            .Append(" withinClip=").Append(withinClipPlanes)
+            .Append(" nearGap=").AppendLine(distanceFromNearClip.ToString("F2"));
     }
 
     private void CreatePickupNotification()

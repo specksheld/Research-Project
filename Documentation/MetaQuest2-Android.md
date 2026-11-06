@@ -69,17 +69,22 @@ ARM64, IL2CPP, and Android API 29 or later.
 
 ## Controller input diagnostics
 
-For a diagnostic build, enable **Development Build** in **File > Build
-Settings**, then build and install the app again. A debug panel appears in the
-upper-left of the headset view. On the title screen it reports XR runtime,
-controller detection, trigger, and primary-button state; in the lab it also
-reports grip/thumbstick values, tracked poses, and hand visibility. The report
-is written to Unity's Android log every three seconds; inspect it with
-`adb logcat -s Unity` and search for `[XR Input Debug]`.
+The in-game debug panel works without **Development Build**. In the lab, hold
+both controller thumbstick clicks for 1.2 seconds to show or hide it; in the
+Unity Editor, press **F8**. A Development Build shows the panel automatically
+and also displays a simpler input panel on the title screen. The panel reports
+XR runtime, controller detection, trigger/grip/thumbstick values, tracked poses,
+hand visibility, each hand's camera-relative viewport position, whether its
+center is within the camera view and clip planes, and its distance from the near
+clip plane. While the panel is shown, the report is written to Unity's Android
+log every three seconds; inspect it with `adb logcat -s Unity` and search for
+`[XR Input Debug]`.
 `not detected` indicates that Unity did not enumerate that controller, `n/a`
 indicates an unavailable input feature, and changing input values with a missing
-pose points to controller pose tracking. Disable **Development Build** for
-normal distribution to remove the panel and diagnostic logging.
+pose points to controller pose tracking. If the hand is active and tracked but
+`inViewport` or `withinClip` is false, its camera-relative position may explain
+why it is not visible. Disable **Development Build** for normal distribution to
+remove the panel and diagnostic logging.
 
 If the controller profile is not listed, first check **Window > Package
 Management > Package Manager > In Project** for **XR Plug-in Management** and
