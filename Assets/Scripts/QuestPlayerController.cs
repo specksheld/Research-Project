@@ -239,7 +239,7 @@ public sealed class QuestPlayerController : MonoBehaviour
             return;
         }
 
-        if (!leftController.isValid || !rightController.isValid)
+        if (!IsControllerDevice(leftController) || !IsControllerDevice(rightController))
         {
             RefreshDevices();
         }
@@ -302,14 +302,8 @@ public sealed class QuestPlayerController : MonoBehaviour
 
     private void RefreshDevices()
     {
-        leftController = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
-        rightController = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
-
-        if (leftController.isValid && rightController.isValid)
-        {
-            return;
-        }
-
+        leftController = default;
+        rightController = default;
         InputDevices.GetDevicesWithCharacteristics(
             InputDeviceCharacteristics.Controller,
             controllerDevices);
@@ -327,6 +321,22 @@ public sealed class QuestPlayerController : MonoBehaviour
                 rightController = device;
             }
         }
+
+        if (!leftController.isValid)
+        {
+            leftController = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
+        }
+
+        if (!rightController.isValid)
+        {
+            rightController = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+        }
+    }
+
+    private static bool IsControllerDevice(InputDevice device)
+    {
+        return device.isValid
+            && (device.characteristics & InputDeviceCharacteristics.Controller) != 0;
     }
 
     private void OnDeviceConnected(InputDevice device)

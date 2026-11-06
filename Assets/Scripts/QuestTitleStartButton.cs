@@ -1,7 +1,7 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.XR;
-using System.Collections.Generic;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Collider))]
@@ -17,18 +17,10 @@ public sealed class QuestTitleStartButton : MonoBehaviour
 
     private void Update()
     {
-        if (!leftController.isValid)
+        if (!IsControllerDevice(leftController) || !IsControllerDevice(rightController))
         {
-            leftController = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
-        }
-
-        if (!rightController.isValid)
-        {
-            rightController = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
-        }
-
-        if (!leftController.isValid || !rightController.isValid)
-        {
+            leftController = default;
+            rightController = default;
             InputDevices.GetDevicesWithCharacteristics(
                 InputDeviceCharacteristics.Controller,
                 controllerDevices);
@@ -45,6 +37,16 @@ public sealed class QuestTitleStartButton : MonoBehaviour
                 {
                     rightController = device;
                 }
+            }
+
+            if (!leftController.isValid)
+            {
+                leftController = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
+            }
+
+            if (!rightController.isValid)
+            {
+                rightController = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
             }
         }
 
@@ -82,6 +84,12 @@ public sealed class QuestTitleStartButton : MonoBehaviour
         bool axisPressed = device.TryGetFeatureValue(CommonUsages.trigger, out float triggerValue)
             && triggerValue > 0.65f;
         return primaryButtonPressed || buttonPressed || axisPressed;
+    }
+
+    private static bool IsControllerDevice(InputDevice device)
+    {
+        return device.isValid
+            && (device.characteristics & InputDeviceCharacteristics.Controller) != 0;
     }
 
     private void StartScienceLab()
