@@ -67,6 +67,20 @@ ARM64, IL2CPP, and Android API 29 or later.
   release **E** to drop it. While looking around with the right mouse button,
   the cursor is locked to the center of the view.
 
+## Controller input diagnostics
+
+For a diagnostic build, enable **Development Build** in **File > Build
+Settings**, then build and install the app again. A debug panel appears in the
+upper-left of the headset view. On the title screen it reports XR runtime,
+controller detection, trigger, and primary-button state; in the lab it also
+reports grip/thumbstick values, tracked poses, and hand visibility. The report
+is written to Unity's Android log every three seconds; inspect it with
+`adb logcat -s Unity` and search for `[XR Input Debug]`.
+`not detected` indicates that Unity did not enumerate that controller, `n/a`
+indicates an unavailable input feature, and changing input values with a missing
+pose points to controller pose tracking. Disable **Development Build** for
+normal distribution to remove the panel and diagnostic logging.
+
 If the controller profile is not listed, first check **Window > Package
 Management > Package Manager > In Project** for **XR Plug-in Management** and
 **OpenXR Plugin**, and resolve any package errors in the Console. This project's

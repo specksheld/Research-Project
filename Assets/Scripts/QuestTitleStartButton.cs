@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 using UnityEngine.XR;
 
 [DisallowMultipleComponent]
@@ -14,6 +15,14 @@ public sealed class QuestTitleStartButton : MonoBehaviour
     private readonly List<InputDevice> controllerDevices = new List<InputDevice>();
     private bool leftTriggerWasPressed;
     private bool rightTriggerWasPressed;
+    private Text debugLabel;
+    private float nextDebugRefreshAt;
+    private float nextDebugLogAt;
+
+    private void Start()
+    {
+        CreateDebugOverlay();
+    }
 
     private void Update()
     {
@@ -50,6 +59,7 @@ public sealed class QuestTitleStartButton : MonoBehaviour
             }
         }
 
+        UpdateDebugOverlay();
         UpdateController(leftController, ref leftTriggerWasPressed);
         UpdateController(rightController, ref rightTriggerWasPressed);
     }
@@ -90,6 +100,100 @@ public sealed class QuestTitleStartButton : MonoBehaviour
     {
         return device.isValid
             && (device.characteristics & InputDeviceCharacteristics.Controller) != 0;
+    }
+
+    private void CreateDebugOverlay()
+    {
+        if (!Debug.isDebugBuild)
+        {
+            return;
+        }
+
+        GameObject canvasObject = new GameObject(
+            "XR title input debug HUD",
+            typeof(RectTransform),
+            typeof(Canvas),
+            typeof(CanvasScaler));
+        Canvas canvas = canvasObject.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 200;
+
+        CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        GameObject panel = new GameObject(
+            "XR title input debug background",
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(Image));
+        RectTransform panelTransform = panel.GetComponent<RectTransform>();
+        panelTransform.SetParent(canvasObject.transform, false);
+        panelTransform.anchorMin = new Vector2(0f, 1f);
+        panelTransform.anchorMax = new Vector2(0f, 1f);
+        panelTransform.pivot = new Vector2(0f, 1f);
+        panelTransform.anchoredPosition = new Vector2(20f, -20f);
+        panelTransform.sizeDelta = new Vector2(900f, 170f);
+        panel.GetComponent<Image>().color = new Color(0.015f, 0.025f, 0.035f, 0.88f);
+
+        GameObject labelObject = new GameObject(
+            "XR title input debug text",
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(Text));
+        RectTransform labelTransform = labelObject.GetComponent<RectTransform>();
+        labelTransform.SetParent(panelTransform, false);
+        labelTransform.anchorMin = Vector2.zero;
+        labelTransform.anchorMax = Vector2.one;
+        labelTransform.offsetMin = new Vector2(16f, 12f);
+        labelTransform.offsetMax = new Vector2(-16f, -12f);
+
+        debugLabel = labelObject.GetComponent<Text>();
+        debugLabel.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        debugLabel.fontSize = 25;
+        debugLabel.alignment = TextAnchor.UpperLeft;
+        debugLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
+        debugLabel.verticalOverflow = VerticalWrapMode.Overflow;
+        debugLabel.color = Color.white;
+        debugLabel.raycastTarget = false;
+    }
+
+    private void UpdateDebugOverlay()
+    {
+        if (debugLabel == null || Time.unscaledTime < nextDebugRefreshAt)
+        {
+            return;
+        }
+
+        nextDebugRefreshAt = Time.unscaledTime + 0.5f;
+        string status = "XR INPUT DEBUG  (Development Build)\n"
+            + "Runtime: active=" + XRSettings.isDeviceActive
+            + " name=" + XRSettings.loadedDeviceName + "\n"
+            + GetDeviceDebugLine("Left", leftController) + "\n"
+            + GetDeviceDebugLine("Right", rightController);
+        debugLabel.text = status;
+        if (Time.unscaledTime >= nextDebugLogAt)
+        {
+            nextDebugLogAt = Time.unscaledTime + 3f;
+            Debug.Log("[XR Input Debug]\n" + status);
+        }
+    }
+
+    private static string GetDeviceDebugLine(string side, InputDevice device)
+    {
+        if (!device.isValid)
+        {
+            return side + ": not detected";
+        }
+
+        bool hasTrigger = device.TryGetFeatureValue(CommonUsages.trigger, out float trigger);
+        bool hasPrimary = device.TryGetFeatureValue(CommonUsages.primaryButton, out bool primary);
+        return side + ": detected name=" + device.name
+            + " id=" + device.deviceId
+            + " chars=" + device.characteristics
+            + " trigger=" + (hasTrigger ? trigger.ToString("F2") : "n/a")
+            + " primary=" + (hasPrimary ? primary.ToString() : "n/a");
     }
 
     private void StartScienceLab()
