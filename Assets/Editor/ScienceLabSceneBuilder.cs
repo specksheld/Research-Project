@@ -28,7 +28,6 @@ public static class ScienceLabSceneBuilder
     private static Material glassMaterial;
     private static Material hardwareMaterial;
     private static Material avatarCoatMaterial;
-    private static Material avatarTrouserMaterial;
     private static Material avatarGloveMaterial;
     private static Material avatarControllerMaterial;
     private static Material humanSkinMaterial;
@@ -177,6 +176,96 @@ public static class ScienceLabSceneBuilder
         EditorSceneManager.SaveScene(scene);
     }
 
+    [MenuItem("Tools/Research Project/Replace Player With Cylinder")]
+    private static void ReplacePlayerWithCylinderInScene()
+    {
+        if (!File.Exists(ScenePath))
+        {
+            Debug.LogError("Science Lab scene does not exist.");
+            return;
+        }
+
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+        {
+            return;
+        }
+
+        Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        GameObject xrOrigin = GameObject.Find("XR Origin");
+        if (xrOrigin == null)
+        {
+            Debug.LogError("Could not find the XR Origin in the Science Lab scene.");
+            return;
+        }
+
+        Camera playerCamera = xrOrigin.GetComponentInChildren<Camera>(true);
+        if (playerCamera == null)
+        {
+            Debug.LogError("Could not find the player camera in the Science Lab scene.");
+            return;
+        }
+
+        EnsureAssetFolder("Assets/Materials");
+        EnsureAssetFolder(MaterialFolder);
+        avatarCoatMaterial = AssetDatabase.LoadAssetAtPath<Material>(
+            MaterialFolder + "/LabAvatarCoat.mat");
+        if (avatarCoatMaterial == null)
+        {
+            avatarCoatMaterial = GetOrCreateMaterial(
+                "LabAvatarCoat", new Color32(230, 233, 223, 255));
+        }
+
+        CharacterController characterController = xrOrigin.GetComponent<CharacterController>();
+        if (characterController == null)
+        {
+            characterController = xrOrigin.AddComponent<CharacterController>();
+            characterController.height = 1.7f;
+            characterController.radius = 0.24f;
+            characterController.center = new Vector3(0f, 0.85f, 0f);
+            characterController.stepOffset = 0.25f;
+            characterController.skinWidth = 0.04f;
+        }
+
+        string[] oldVisualNames =
+        {
+            "Lab Student Avatar",
+            "Lab Player",
+            "Player Cylinder",
+            "Player Body"
+        };
+        foreach (string visualName in oldVisualNames)
+        {
+            Transform oldVisual = xrOrigin.transform.Find(visualName);
+            if (oldVisual != null)
+            {
+                Object.DestroyImmediate(oldVisual.gameObject);
+            }
+        }
+
+        CreatePlayerCylinder(xrOrigin.transform, characterController);
+        Transform cameraOffset = playerCamera.transform.parent != null
+            ? playerCamera.transform.parent
+            : xrOrigin.transform;
+        QuestPlayerController playerController = xrOrigin.GetComponent<QuestPlayerController>();
+        if (playerController == null)
+        {
+            playerController = xrOrigin.AddComponent<QuestPlayerController>();
+        }
+
+        playerController.Configure(
+            playerCamera,
+            cameraOffset,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null);
+        EditorSceneManager.MarkSceneDirty(scene);
+        AssetDatabase.SaveAssets();
+        EditorSceneManager.SaveScene(scene);
+    }
+
     private static void CreateMaterials()
     {
         floorMaterial = GetOrCreateMaterial(
@@ -197,8 +286,6 @@ public static class ScienceLabSceneBuilder
             "LabHardware", new Color32(181, 181, 165, 255));
         avatarCoatMaterial = GetOrCreateMaterial(
             "LabAvatarCoat", new Color32(230, 233, 223, 255));
-        avatarTrouserMaterial = GetOrCreateMaterial(
-            "LabAvatarTrousers", new Color32(56, 75, 79, 255));
         avatarGloveMaterial = GetOrCreateMaterial(
             "LabAvatarGloves", new Color32(189, 115, 73, 255));
         avatarControllerMaterial = GetOrCreateMaterial(
@@ -222,9 +309,9 @@ public static class ScienceLabSceneBuilder
         labGlassMaterial = GetOrCreateMaterial(
             "LabGlass", new Color32(190, 224, 216, 110), true);
         chemicalBlueMaterial = GetOrCreateMaterial(
-            "LabChemicalBlue", new Color32(65, 150, 178, 220));
+            "LabChemicalBlue", new Color32(65, 150, 178, 220), true);
         chemicalAmberMaterial = GetOrCreateMaterial(
-            "LabChemicalAmber", new Color32(218, 157, 65, 230));
+            "LabChemicalAmber", new Color32(218, 157, 65, 230), true);
         safetyRedMaterial = GetOrCreateMaterial(
             "LabSafetyRed", new Color32(190, 62, 48, 255));
         exteriorWallMaterial = GetOrCreateMaterial(
@@ -257,7 +344,6 @@ public static class ScienceLabSceneBuilder
         BuildTestTubeRack(contents, 4.25f, 2.55f);
         BuildBackStorage(contents);
         BuildSafetyStation(contents);
-        BuildHumanModel(contents, 0.4f, 0.5f);
         BuildChemicalStorage(contents, -1.1f, 3.15f);
         BuildDryingRack(contents, 1.8f, -2.0f);
         BuildWallCabinet(contents, -5.8f, 1.2f);
@@ -574,24 +660,37 @@ public static class ScienceLabSceneBuilder
 
     private static void BuildSafetyStation(Transform parent)
     {
-        CreateBox(
-            "Safety equipment board", parent, new Vector3(5.82f, 1.7f, -2.3f),
-            new Vector3(0.08f, 0.92f, 1.25f), trimMaterial, false);
-        CreateBox(
-            "Safety board green panel", parent, new Vector3(5.765f, 1.7f, -2.3f),
-            new Vector3(0.035f, 0.72f, 1.05f), cabinetMaterial, false);
-        CreateBox(
-            "Safety cross vertical", parent, new Vector3(5.73f, 1.78f, -2.3f),
-            new Vector3(0.025f, 0.38f, 0.12f), safetyRedMaterial, false);
-        CreateBox(
-            "Safety cross horizontal", parent, new Vector3(5.73f, 1.78f, -2.3f),
-            new Vector3(0.025f, 0.12f, 0.38f), safetyRedMaterial, false);
         CreateCylinder(
-            "Fire extinguisher", parent, new Vector3(5.25f, 0.53f, -2.3f),
-            new Vector3(0.2f, 0.27f, 0.2f), safetyRedMaterial);
+            "Fire extinguisher", parent, new Vector3(5.25f, 0.45f, -2.3f),
+            new Vector3(0.22f, 0.38f, 0.22f), safetyRedMaterial);
+        CreateBox(
+            "Extinguisher instruction label", parent, new Vector3(5.025f, 0.48f, -2.3f),
+            new Vector3(0.012f, 0.15f, 0.13f), trimMaterial, false);
         CreateCylinder(
-            "Extinguisher handle", parent, new Vector3(5.25f, 0.84f, -2.3f),
-            new Vector3(0.08f, 0.055f, 0.08f), steelMaterial, false);
+            "Extinguisher valve", parent, new Vector3(5.25f, 0.91f, -2.3f),
+            new Vector3(0.07f, 0.06f, 0.07f), steelMaterial, false);
+        CreateCylinder(
+            "Extinguisher carry handle", parent, new Vector3(5.25f, 1.015f, -2.3f),
+            new Vector3(0.025f, 0.07f, 0.025f), equipmentMaterial, false,
+            new Vector3(0f, 0f, 90f));
+        CreateCylinder(
+            "Extinguisher nozzle", parent, new Vector3(5.12f, 0.98f, -2.3f),
+            new Vector3(0.025f, 0.08f, 0.025f), equipmentMaterial, false,
+            new Vector3(0f, 0f, 90f));
+        CreateCylinder(
+            "Extinguisher hose", parent, new Vector3(5.47f, 0.58f, -2.3f),
+            new Vector3(0.025f, 0.28f, 0.025f), equipmentMaterial, false);
+        CreateCylinder(
+            "Extinguisher gauge rim", parent, new Vector3(5.005f, 0.78f, -2.3f),
+            new Vector3(0.075f, 0.035f, 0.075f), steelMaterial, false,
+            new Vector3(0f, 0f, 90f));
+        CreateCylinder(
+            "Extinguisher gauge face", parent, new Vector3(4.965f, 0.78f, -2.3f),
+            new Vector3(0.056f, 0.015f, 0.056f), trimMaterial, false,
+            new Vector3(0f, 0f, 90f));
+        CreateBox(
+            "Extinguisher gauge needle", parent, new Vector3(4.946f, 0.78f, -2.3f),
+            new Vector3(0.008f, 0.008f, 0.035f), safetyRedMaterial, false);
     }
 
     private static void BuildChemicalStorage(Transform parent, float x, float z)
@@ -676,22 +775,49 @@ public static class ScienceLabSceneBuilder
         Vector3 localScale,
         Material material,
         bool keepCollider = true,
-        bool grabbable = true)
+        Vector3 localEulerAngles = default(Vector3))
+    {
+        return CreateCylinder(name, parent, localPosition, localScale, material, keepCollider, true, localEulerAngles);
+    }
+
+    private static GameObject CreateCylinder(
+        string name,
+        Transform parent,
+        Vector3 localPosition,
+        Vector3 localScale,
+        Material material,
+        bool keepCollider,
+        bool grabbable)
+    {
+        return CreateCylinder(name, parent, localPosition, localScale, material, keepCollider, grabbable, default(Vector3));
+    }
+
+    private static GameObject CreateCylinder(
+        string name,
+        Transform parent,
+        Vector3 localPosition,
+        Vector3 localScale,
+        Material material,
+        bool keepCollider,
+        bool grabbable,
+        Vector3 localEulerAngles)
     {
         GameObject cylinder = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         cylinder.name = name;
         cylinder.transform.SetParent(parent, false);
         cylinder.transform.localPosition = localPosition;
         cylinder.transform.localScale = localScale;
+        cylinder.transform.localEulerAngles = localEulerAngles;
         cylinder.GetComponent<MeshRenderer>().sharedMaterial = material;
-        if (!keepCollider)
+        bool makeGrabbable = ShouldBeGrabbable(name, grabbable);
+        if (!keepCollider && !makeGrabbable)
         {
             Object.DestroyImmediate(cylinder.GetComponent<CapsuleCollider>());
         }
 
-        if (ShouldBeGrabbable(name, grabbable) && cylinder.GetComponent<GrabbableObject>() == null)
+        if (makeGrabbable && cylinder.GetComponent<QuestGrabbable>() == null)
         {
-            cylinder.AddComponent<GrabbableObject>();
+            cylinder.AddComponent<QuestGrabbable>();
         }
 
         return cylinder;
@@ -711,10 +837,14 @@ public static class ScienceLabSceneBuilder
         sphere.transform.localPosition = localPosition;
         sphere.transform.localScale = localScale;
         sphere.GetComponent<MeshRenderer>().sharedMaterial = material;
-        Object.DestroyImmediate(sphere.GetComponent<SphereCollider>());
-        if (ShouldBeGrabbable(name, grabbable) && sphere.GetComponent<GrabbableObject>() == null)
+        bool makeGrabbable = ShouldBeGrabbable(name, grabbable);
+        if (!makeGrabbable)
         {
-            sphere.AddComponent<GrabbableObject>();
+            Object.DestroyImmediate(sphere.GetComponent<SphereCollider>());
+        }
+        else if (sphere.GetComponent<QuestGrabbable>() == null)
+        {
+            sphere.AddComponent<QuestGrabbable>();
         }
         return sphere;
     }
@@ -1136,7 +1266,7 @@ public static class ScienceLabSceneBuilder
             canvasTransform, "LEFT STICK: MOVE    RIGHT STICK: TURN", new Vector2(0f, -365f),
             new Vector2(1450f, 80f), 30, FontStyle.Normal, new Color32(226, 232, 221, 255));
         CreateTitleLabel(
-            canvasTransform, "AIM AT START AND PRESS A TRIGGER", new Vector2(0f, -435f),
+            canvasTransform, "PRESS A/X OR A TRIGGER TO START", new Vector2(0f, -435f),
             new Vector2(1450f, 70f), 26, FontStyle.Normal, new Color32(226, 232, 221, 255));
 
         GameObject startButton = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -1276,37 +1406,9 @@ public static class ScienceLabSceneBuilder
         characterController.stepOffset = 0.25f;
         characterController.skinWidth = 0.04f;
 
-        GameObject avatar = new GameObject("Lab Student Avatar");
+        CreatePlayerCylinder(xrOrigin, characterController);
+        GameObject avatar = new GameObject("Tracked Hands");
         avatar.transform.SetParent(xrOrigin, false);
-
-        CreateAvatarCapsule(
-            "Lab coat torso", avatar.transform, new Vector3(0f, 1.04f, 0.04f),
-            new Vector3(0.44f, 0.32f, 0.25f), avatarCoatMaterial);
-        CreateAvatarCapsule(
-            "Left trouser leg", avatar.transform, new Vector3(-0.115f, 0.48f, 0.02f),
-            new Vector3(0.16f, 0.39f, 0.18f), avatarTrouserMaterial);
-        CreateAvatarCapsule(
-            "Right trouser leg", avatar.transform, new Vector3(0.115f, 0.48f, 0.02f),
-            new Vector3(0.16f, 0.39f, 0.18f), avatarTrouserMaterial);
-        CreateBox(
-            "Left shoe", avatar.transform, new Vector3(-0.12f, 0.08f, 0.09f),
-            new Vector3(0.17f, 0.13f, 0.28f), avatarControllerMaterial, false);
-        CreateBox(
-            "Right shoe", avatar.transform, new Vector3(0.12f, 0.08f, 0.09f),
-            new Vector3(0.17f, 0.13f, 0.28f), avatarControllerMaterial, false);
-
-        Transform leftUpperArm = CreateAvatarCapsule(
-            "Left coat sleeve", avatar.transform, new Vector3(-0.28f, 1.24f, 0.04f),
-            new Vector3(0.105f, 0.2f, 0.105f), avatarCoatMaterial);
-        Transform leftForearm = CreateAvatarCapsule(
-            "Left forearm", avatar.transform, new Vector3(-0.34f, 1.15f, 0.14f),
-            new Vector3(0.09f, 0.18f, 0.09f), avatarCoatMaterial);
-        Transform rightUpperArm = CreateAvatarCapsule(
-            "Right coat sleeve", avatar.transform, new Vector3(0.28f, 1.24f, 0.04f),
-            new Vector3(0.105f, 0.2f, 0.105f), avatarCoatMaterial);
-        Transform rightForearm = CreateAvatarCapsule(
-            "Right forearm", avatar.transform, new Vector3(0.34f, 1.15f, 0.14f),
-            new Vector3(0.09f, 0.18f, 0.09f), avatarCoatMaterial);
 
         Transform leftHand = CreateAvatarHand(avatar.transform, "Left tracked hand");
         Transform rightHand = CreateAvatarHand(avatar.transform, "Right tracked hand");
@@ -1316,10 +1418,10 @@ public static class ScienceLabSceneBuilder
             cameraOffset,
             leftHand,
             rightHand,
-            leftUpperArm,
-            leftForearm,
-            rightUpperArm,
-            rightForearm);
+            null,
+            null,
+            null,
+            null);
     }
 
     private static Transform CreateAvatarHand(Transform parent, string name)
@@ -1358,6 +1460,25 @@ public static class ScienceLabSceneBuilder
         capsule.GetComponent<MeshRenderer>().sharedMaterial = material;
         Object.DestroyImmediate(capsule.GetComponent<CapsuleCollider>());
         return capsule.transform;
+    }
+
+    private static void CreatePlayerCylinder(
+        Transform xrOrigin,
+        CharacterController characterController)
+    {
+        GameObject cylinder = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        cylinder.name = "Player Cylinder";
+        cylinder.transform.SetParent(xrOrigin, false);
+        cylinder.transform.localPosition = new Vector3(
+            0f,
+            characterController.height * 0.5f,
+            0f);
+        cylinder.transform.localScale = new Vector3(
+            characterController.radius * 2f,
+            characterController.height * 0.5f,
+            characterController.radius * 2f);
+        cylinder.GetComponent<MeshRenderer>().sharedMaterial = avatarCoatMaterial;
+        Object.DestroyImmediate(cylinder.GetComponent<CapsuleCollider>());
     }
 
     private static void AddSceneToBuildSettings(string scenePath, bool addFirst = false)
@@ -1402,14 +1523,15 @@ public static class ScienceLabSceneBuilder
         box.transform.localScale = localScale;
         box.GetComponent<MeshRenderer>().sharedMaterial = material;
 
-        if (!keepCollider)
+        bool makeGrabbable = ShouldBeGrabbable(name, grabbable);
+        if (!keepCollider && !makeGrabbable)
         {
             Object.DestroyImmediate(box.GetComponent<BoxCollider>());
         }
 
-        if (ShouldBeGrabbable(name, grabbable) && box.GetComponent<GrabbableObject>() == null)
+        if (makeGrabbable && box.GetComponent<QuestGrabbable>() == null)
         {
-            box.AddComponent<GrabbableObject>();
+            box.AddComponent<QuestGrabbable>();
         }
 
         return box;
