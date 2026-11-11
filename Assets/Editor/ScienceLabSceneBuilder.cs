@@ -102,6 +102,69 @@ public static class ScienceLabSceneBuilder
             "OK");
     }
 
+    [MenuItem("Tools/Research Project/Optimize Science Lab Static Batching")]
+    private static void OptimizeScienceLabStaticBatching()
+    {
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+        {
+            return;
+        }
+
+        Scene scene = SceneManager.GetActiveScene();
+        int markedRendererCount = 0;
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            MarkStaticRenderers(root.transform, false, ref markedRendererCount);
+        }
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        if (!EditorSceneManager.SaveScene(scene))
+        {
+            Debug.LogError("Could not save the optimized Science Lab scene.");
+            return;
+        }
+
+        EditorUtility.DisplayDialog(
+            "Static Batchingを設定しました",
+            $"移動しないRenderer {markedRendererCount} 個をStatic Batching対象にしました。",
+            "OK");
+    }
+
+    [MenuItem("Tools/Research Project/Optimize Science Lab Static Batching", true)]
+    private static bool CanOptimizeScienceLabStaticBatching()
+    {
+        return SceneManager.GetActiveScene().path == ScenePath;
+    }
+
+    private static void MarkStaticRenderers(Transform current, bool parentCanMove, ref int markedRendererCount)
+    {
+        bool canMove = parentCanMove
+            || current.GetComponent<OperablePanel>() != null
+            || current.GetComponent<GrabbableObject>() != null
+            || current.GetComponent<QuestPlayerController>() != null
+            || current.GetComponent<Rigidbody>() != null
+            || current.GetComponent<Animator>() != null
+            || current.GetComponent<Animation>() != null;
+
+        MeshRenderer meshRenderer = current.GetComponent<MeshRenderer>();
+        if (!canMove && meshRenderer != null)
+        {
+            GameObject target = meshRenderer.gameObject;
+            StaticEditorFlags flags = GameObjectUtility.GetStaticEditorFlags(target);
+            if ((flags & StaticEditorFlags.BatchingStatic) == 0)
+            {
+                Undo.RecordObject(target, "Enable Static Batching");
+                GameObjectUtility.SetStaticEditorFlags(target, flags | StaticEditorFlags.BatchingStatic);
+                markedRendererCount++;
+            }
+        }
+
+        for (int i = 0; i < current.childCount; i++)
+        {
+            MarkStaticRenderers(current.GetChild(i), canMove, ref markedRendererCount);
+        }
+    }
+
     [MenuItem("Tools/Research Project/Populate Science Lab Contents")]
     private static void PopulateScienceLabContents()
     {
