@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
@@ -26,7 +25,6 @@ public sealed class QuestPlayerController : MonoBehaviour
     private const float MinimumDesktopLookSensitivity = 0.5f;
     private const float MaximumDesktopLookSensitivity = 8f;
     private const float PauseMenuDistance = 1.5f;
-    private const float XrDebugToggleHoldDuration = 1.2f;
 
     [SerializeField] private Camera playerCamera;
     [SerializeField] private Transform cameraOffset;
@@ -92,14 +90,6 @@ public sealed class QuestPlayerController : MonoBehaviour
     private Text pickupNotificationLabel;
     private CanvasGroup pickupNotificationCanvasGroup;
     private float pickupNotificationHideAt;
-    private Canvas xrDebugCanvas;
-    private Text xrDebugLabel;
-    private bool xrDebugModeEnabled;
-    private bool xrDebugToggleLatched;
-    private float xrDebugToggleHeldFor;
-    private float nextXrDebugRefreshAt;
-    private float nextXrDebugLogAt;
-    private readonly StringBuilder xrDebugText = new StringBuilder(768);
 
     private void Awake()
     {
@@ -146,7 +136,6 @@ public sealed class QuestPlayerController : MonoBehaviour
         LoadControlSettings();
         CreatePickupNotification();
         CreatePauseMenu();
-        CreateXrDebugOverlay();
         RegisterSceneGrabbables();
         caramelCandyTutorial = GetComponent<CaramelCandyTutorial>();
         if (caramelCandyTutorial == null)
@@ -160,7 +149,6 @@ public sealed class QuestPlayerController : MonoBehaviour
     private void Update()
     {
         UpdatePickupNotification();
-        UpdateXrDebugOverlay();
         bool pauseMenuWasOpen = pauseMenuOpen;
 
         if (isDesktopMode)
@@ -174,8 +162,6 @@ public sealed class QuestPlayerController : MonoBehaviour
         {
             UpdatePauseButton();
         }
-
-        UpdateDebugModeToggle();
 
         if (pauseMenuOpen)
         {
@@ -356,27 +342,11 @@ public sealed class QuestPlayerController : MonoBehaviour
 
     private void OnDeviceConnected(InputDevice device)
     {
-        if (Debug.isDebugBuild)
-        {
-            Debug.LogFormat(
-                "[XR Input Debug] Connected: {0}, characteristics={1}",
-                device.name,
-                device.characteristics);
-        }
-
         RefreshDevices();
     }
 
     private void OnDeviceDisconnected(InputDevice device)
     {
-        if (Debug.isDebugBuild)
-        {
-            Debug.LogFormat(
-                "[XR Input Debug] Disconnected: {0}, characteristics={1}",
-                device.name,
-                device.characteristics);
-        }
-
         leftController = default;
         rightController = default;
     }
@@ -1676,223 +1646,6 @@ public sealed class QuestPlayerController : MonoBehaviour
         return hit.collider.GetComponentInParent<QuestGrabbable>() == null
             && hit.collider.GetComponentInParent<CaramelCandyQuestTarget>() == null
             && hit.collider.GetComponentInParent<OperablePanel>() == null;
-    }
-
-    private void CreateXrDebugOverlay()
-    {
-        GameObject canvasObject = new GameObject(
-            "XR input debug HUD",
-            typeof(RectTransform),
-            typeof(Canvas),
-            typeof(CanvasScaler));
-        xrDebugCanvas = canvasObject.GetComponent<Canvas>();
-        xrDebugCanvas.renderMode = RenderMode.ScreenSpaceCamera;
-        xrDebugCanvas.worldCamera = playerCamera;
-        xrDebugCanvas.planeDistance = 0.75f;
-        xrDebugCanvas.sortingOrder = 200;
-
-        CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.matchWidthOrHeight = 0.5f;
-
-        GameObject panel = new GameObject(
-            "XR input debug background",
-            typeof(RectTransform),
-            typeof(CanvasRenderer),
-            typeof(Image));
-        RectTransform panelTransform = panel.GetComponent<RectTransform>();
-        panelTransform.SetParent(canvasObject.transform, false);
-        panelTransform.anchorMin = new Vector2(0f, 1f);
-        panelTransform.anchorMax = new Vector2(0f, 1f);
-        panelTransform.pivot = new Vector2(0f, 1f);
-        panelTransform.anchoredPosition = new Vector2(20f, -20f);
-        panelTransform.sizeDelta = new Vector2(960f, 460f);
-        Image background = panel.GetComponent<Image>();
-        background.color = new Color(0.015f, 0.025f, 0.035f, 0.88f);
-        background.raycastTarget = false;
-
-        GameObject labelObject = new GameObject(
-            "XR input debug text",
-            typeof(RectTransform),
-            typeof(CanvasRenderer),
-            typeof(Text));
-        RectTransform labelTransform = labelObject.GetComponent<RectTransform>();
-        labelTransform.SetParent(panelTransform, false);
-        labelTransform.anchorMin = Vector2.zero;
-        labelTransform.anchorMax = Vector2.one;
-        labelTransform.offsetMin = new Vector2(16f, 12f);
-        labelTransform.offsetMax = new Vector2(-16f, -12f);
-
-        xrDebugLabel = labelObject.GetComponent<Text>();
-        xrDebugLabel.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
-        xrDebugLabel.fontSize = 25;
-        xrDebugLabel.alignment = TextAnchor.UpperLeft;
-        xrDebugLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
-        xrDebugLabel.verticalOverflow = VerticalWrapMode.Overflow;
-        xrDebugLabel.color = Color.white;
-        xrDebugLabel.raycastTarget = false;
-        xrDebugModeEnabled = Debug.isDebugBuild;
-        xrDebugCanvas.gameObject.SetActive(xrDebugModeEnabled);
-    }
-
-    private void UpdateDebugModeToggle()
-    {
-        if (isDesktopMode)
-        {
-            if (Input.GetKeyDown(KeyCode.F8))
-            {
-                ToggleXrDebugMode();
-            }
-
-            return;
-        }
-
-        bool bothThumbsticksPressed = IsDeviceButtonPressed(
-                leftController, CommonUsages.primary2DAxisClick)
-            && IsDeviceButtonPressed(rightController, CommonUsages.primary2DAxisClick);
-        if (!bothThumbsticksPressed)
-        {
-            xrDebugToggleHeldFor = 0f;
-            xrDebugToggleLatched = false;
-            return;
-        }
-
-        if (xrDebugToggleLatched)
-        {
-            return;
-        }
-
-        xrDebugToggleHeldFor += Time.unscaledDeltaTime;
-        if (xrDebugToggleHeldFor >= XrDebugToggleHoldDuration)
-        {
-            xrDebugToggleLatched = true;
-            ToggleXrDebugMode();
-        }
-    }
-
-    private void ToggleXrDebugMode()
-    {
-        xrDebugModeEnabled = !xrDebugModeEnabled;
-        if (xrDebugCanvas == null)
-        {
-            return;
-        }
-
-        xrDebugCanvas.gameObject.SetActive(xrDebugModeEnabled);
-        if (xrDebugModeEnabled)
-        {
-            nextXrDebugRefreshAt = 0f;
-            nextXrDebugLogAt = 0f;
-        }
-    }
-
-    private void UpdateXrDebugOverlay()
-    {
-        if (!xrDebugModeEnabled || xrDebugLabel == null
-            || Time.unscaledTime < nextXrDebugRefreshAt)
-        {
-            return;
-        }
-
-        nextXrDebugRefreshAt = Time.unscaledTime + 0.25f;
-        if (!IsControllerDevice(leftController) || !IsControllerDevice(rightController))
-        {
-            RefreshDevices();
-        }
-
-        InputTracking.GetNodeStates(trackedNodeStates);
-        xrDebugText.Clear();
-        xrDebugText.AppendLine("XR INPUT DEBUG  (both stick clicks: toggle)");
-        xrDebugText.Append("Runtime: active=").Append(XRSettings.isDeviceActive)
-            .Append(" name=").AppendLine(XRSettings.loadedDeviceName);
-        xrDebugText.Append("Mode: desktop=").Append(isDesktopMode)
-            .Append(" controlsSwapped=").AppendLine(swapQuestControls.ToString());
-        AppendControllerDebugStatus("Left", leftController);
-        AppendControllerDebugStatus("Right", rightController);
-        AppendTrackedNodeDebugStatus("Left node", XRNode.LeftHand);
-        AppendTrackedNodeDebugStatus("Right node", XRNode.RightHand);
-        xrDebugText.Append("Hands visible: left=")
-            .Append(leftHand != null && leftHand.gameObject.activeInHierarchy)
-            .Append(" right=")
-            .AppendLine((rightHand != null && rightHand.gameObject.activeInHierarchy).ToString());
-        AppendHandCameraDebugStatus("Left hand camera", leftHand);
-        AppendHandCameraDebugStatus("Right hand camera", rightHand);
-
-        string status = xrDebugText.ToString();
-        xrDebugLabel.text = status;
-        if (Time.unscaledTime >= nextXrDebugLogAt)
-        {
-            nextXrDebugLogAt = Time.unscaledTime + 3f;
-            Debug.Log("[XR Input Debug]\n" + status);
-        }
-    }
-
-    private void AppendControllerDebugStatus(string side, InputDevice device)
-    {
-        xrDebugText.Append(side).Append(": ");
-        if (!device.isValid)
-        {
-            xrDebugText.AppendLine("not detected");
-            return;
-        }
-
-        bool hasTrigger = device.TryGetFeatureValue(CommonUsages.trigger, out float trigger);
-        bool hasGrip = device.TryGetFeatureValue(CommonUsages.grip, out float grip);
-        bool hasAxis = device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 axis);
-        bool hasPosition = device.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position);
-        bool hasRotation = device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation);
-        xrDebugText.Append("detected name=").Append(device.name)
-            .Append(" chars=").Append(device.characteristics)
-            .Append(" trigger=").Append(hasTrigger ? trigger.ToString("F2") : "n/a")
-            .Append(" grip=").Append(hasGrip ? grip.ToString("F2") : "n/a")
-            .Append(" axis=").Append(hasAxis ? axis.ToString("F2") : "n/a")
-            .Append(" pose=").Append(hasPosition && hasRotation)
-                .Append(" pos=").Append(hasPosition ? position.ToString("F2") : "n/a")
-                .Append(" rot=").AppendLine(hasRotation ? rotation.eulerAngles.ToString("F0") : "n/a");
-    }
-
-    private void AppendTrackedNodeDebugStatus(string label, XRNode node)
-    {
-        foreach (XRNodeState nodeState in trackedNodeStates)
-        {
-            if (nodeState.nodeType != node)
-            {
-                continue;
-            }
-
-            bool hasPosition = nodeState.TryGetPosition(out Vector3 position);
-            bool hasRotation = nodeState.TryGetRotation(out Quaternion rotation);
-            xrDebugText.Append(label)
-                .Append(": tracked=").Append(nodeState.tracked)
-                .Append(" position=").Append(hasPosition ? position.ToString("F2") : "n/a")
-                .Append(" rotation=").AppendLine(hasRotation ? rotation.eulerAngles.ToString("F0") : "n/a");
-            return;
-        }
-
-        xrDebugText.Append(label).AppendLine(": unavailable");
-    }
-
-    private void AppendHandCameraDebugStatus(string label, Transform hand)
-    {
-        if (playerCamera == null || hand == null)
-        {
-            xrDebugText.Append(label).AppendLine(": unavailable");
-            return;
-        }
-
-        Vector3 viewportPosition = playerCamera.WorldToViewportPoint(hand.position);
-        bool inViewport = viewportPosition.z > 0f
-            && viewportPosition.x >= 0f && viewportPosition.x <= 1f
-            && viewportPosition.y >= 0f && viewportPosition.y <= 1f;
-        bool withinClipPlanes = viewportPosition.z >= playerCamera.nearClipPlane
-            && viewportPosition.z <= playerCamera.farClipPlane;
-        float distanceFromNearClip = viewportPosition.z - playerCamera.nearClipPlane;
-        xrDebugText.Append(label)
-            .Append(": viewport(x,y,z)=").Append(viewportPosition.ToString("F2"))
-            .Append(" inViewport=").Append(inViewport)
-            .Append(" withinClip=").Append(withinClipPlanes)
-            .Append(" nearGap=").AppendLine(distanceFromNearClip.ToString("F2"));
     }
 
     private void CreatePickupNotification()
