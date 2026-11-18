@@ -43,6 +43,8 @@ public sealed class QuestPlayerController : MonoBehaviour
     private InputDevice rightController;
     private readonly List<InputDevice> controllerDevices = new List<InputDevice>();
     private readonly List<XRNodeState> trackedNodeStates = new List<XRNodeState>();
+    private readonly List<Renderer> pauseMenuHiddenHandRenderers = new List<Renderer>();
+    private readonly List<bool> pauseMenuHandRendererStates = new List<bool>();
     private Vector3 leftShoulder;
     private Vector3 rightShoulder;
     private Vector3 firstPersonCameraOffset;
@@ -68,6 +70,7 @@ public sealed class QuestPlayerController : MonoBehaviour
     private KeyCode moveLeftKey = KeyCode.A;
     private KeyCode moveRightKey = KeyCode.D;
     private KeyCode grabKey = KeyCode.E;
+    private KeyCode releaseKey = KeyCode.R;
     private KeyCode extinguisherKey = KeyCode.F;
     private bool pauseMenuOpen;
     private bool pauseButtonWasPressed;
@@ -80,7 +83,7 @@ public sealed class QuestPlayerController : MonoBehaviour
     private GameObject pauseMainPanel;
     private GameObject pauseSettingsPanel;
     private GraphicRaycaster pauseMenuRaycaster;
-    private readonly Text[] keyBindingLabels = new Text[6];
+    private readonly Text[] keyBindingLabels = new Text[7];
     private Button questLayoutButton;
     private Text settingsStatusLabel;
     private Text pickupNotificationLabel;
@@ -202,7 +205,7 @@ public sealed class QuestPlayerController : MonoBehaviour
             {
                 Ray mouseRay = playerCamera.ScreenPointToRay(Input.mousePosition);
                 QuestGrabbable interactedObject = TryInteract(mouseRay, leftHand);
-                if (interactedObject == null)
+                if (interactedObject == null && !HasHeldObject)
                 {
                     interactedObject = TryGrabFromRay(mouseRay, leftHand);
                 }
@@ -211,24 +214,25 @@ public sealed class QuestPlayerController : MonoBehaviour
                 {
                     leftHeldObject = interactedObject;
                 }
-                else if (leftHeldObject != null
-                    && !Input.GetKey(KeyCode.E)
-                    && ShouldReleaseHeldObjectOnDesktopClick(mouseRay))
-                {
-                    ReleaseHeldObject(ref leftHeldObject, leftHandVelocity);
-                }
             }
 
-            if (leftHeldObject == null && Input.GetKeyDown(grabKey) && playerCamera != null)
+            if (!HasHeldObject && Input.GetKeyDown(grabKey) && playerCamera != null)
             {
                 leftHeldObject = TryGrabFromRay(
                     new Ray(playerCamera.transform.position, playerCamera.transform.forward),
                     leftHand);
             }
 
-            if (Input.GetKeyUp(grabKey) && !Input.GetMouseButton(0))
+            if (Input.GetKeyDown(releaseKey))
             {
-                ReleaseHeldObject(ref leftHeldObject, leftHandVelocity);
+                if (leftHeldObject != null)
+                {
+                    ReleaseHeldObject(ref leftHeldObject, leftHandVelocity);
+                }
+                else if (rightHeldObject != null)
+                {
+                    ReleaseHeldObject(ref rightHeldObject, rightHandVelocity);
+                }
             }
 
             UpdateMovement(GetDesktopMovementInput(), Vector2.zero);
@@ -424,6 +428,15 @@ public sealed class QuestPlayerController : MonoBehaviour
         rebindingKey = null;
         pauseUiTriggerWasPressed = false;
         SetDesktopCursorLocked(false);
+        if (visible)
+        {
+            HidePauseMenuHands();
+        }
+        else
+        {
+            RestorePauseMenuHands();
+        }
+
         if (pauseMenuCanvas != null)
         {
             pauseMenuCanvas.gameObject.SetActive(visible);
@@ -446,6 +459,45 @@ public sealed class QuestPlayerController : MonoBehaviour
             leftGripWasPressed = GetQuestPickupPressed(leftController);
             rightGripWasPressed = GetQuestPickupPressed(rightController);
         }
+    }
+
+    private void HidePauseMenuHands()
+    {
+        pauseMenuHiddenHandRenderers.Clear();
+        pauseMenuHandRendererStates.Clear();
+        CacheAndHideHandRenderers(leftHand);
+        CacheAndHideHandRenderers(rightHand);
+    }
+
+    private void CacheAndHideHandRenderers(Transform hand)
+    {
+        if (hand == null)
+        {
+            return;
+        }
+
+        Renderer[] renderers = hand.GetComponentsInChildren<Renderer>(true);
+        foreach (Renderer handRenderer in renderers)
+        {
+            pauseMenuHiddenHandRenderers.Add(handRenderer);
+            pauseMenuHandRendererStates.Add(handRenderer.enabled);
+            handRenderer.enabled = false;
+        }
+    }
+
+    private void RestorePauseMenuHands()
+    {
+        for (int i = 0; i < pauseMenuHiddenHandRenderers.Count; i++)
+        {
+            Renderer handRenderer = pauseMenuHiddenHandRenderers[i];
+            if (handRenderer != null)
+            {
+                handRenderer.enabled = pauseMenuHandRendererStates[i];
+            }
+        }
+
+        pauseMenuHiddenHandRenderers.Clear();
+        pauseMenuHandRendererStates.Clear();
     }
 
     private void ShowPauseMainPanel()
@@ -583,6 +635,7 @@ public sealed class QuestPlayerController : MonoBehaviour
         moveLeftKey = LoadKeyBinding("QuestPlayer.MoveLeft", KeyCode.A);
         moveRightKey = LoadKeyBinding("QuestPlayer.MoveRight", KeyCode.D);
         grabKey = LoadKeyBinding("QuestPlayer.Grab", KeyCode.E);
+        releaseKey = LoadKeyBinding("QuestPlayer.Release", KeyCode.R);
         extinguisherKey = LoadKeyBinding("QuestPlayer.Extinguisher", KeyCode.F);
     }
 
@@ -592,8 +645,9 @@ public sealed class QuestPlayerController : MonoBehaviour
     {
         return "・" + moveForwardKey + "/" + moveLeftKey + "/" + moveBackwardKey
             + "/" + moveRightKey + "キー:移動 / マウス移動:視点操作\n"
-            + "・左クリック:操作・取得 / 空き場所をクリック:アイテムを置く\n"
-            + "・" + grabKey + "長押し:正面のアイテムを持つ・離す / "
+            + "・左クリック:対象操作・取得 / " + grabKey + ":正面のアイテムを取得 / "
+            + releaseKey + ":持っているアイテムを置く\n"
+            + "・同時に持てるアイテムは1個まで / "
             + extinguisherKey + "長押し:消火";
     }
 
@@ -613,6 +667,7 @@ public sealed class QuestPlayerController : MonoBehaviour
         PlayerPrefs.SetInt("QuestPlayer.MoveLeft", (int)moveLeftKey);
         PlayerPrefs.SetInt("QuestPlayer.MoveRight", (int)moveRightKey);
         PlayerPrefs.SetInt("QuestPlayer.Grab", (int)grabKey);
+        PlayerPrefs.SetInt("QuestPlayer.Release", (int)releaseKey);
         PlayerPrefs.SetInt("QuestPlayer.Extinguisher", (int)extinguisherKey);
         PlayerPrefs.Save();
     }
@@ -765,18 +820,19 @@ public sealed class QuestPlayerController : MonoBehaviour
             "後退",
             "左移動",
             "右移動",
-            "取得 / 解放",
+            "アイテム取得",
+            "アイテムを置く",
             "消火操作"
         };
         for (int i = 0; i < bindingNames.Length; i++)
         {
-            float rowY = 112f - i * 65f;
+            float rowY = 112f - i * 52f;
             CreateMenuLabel(
                 pauseSettingsPanel.transform,
                 bindingNames[i] + " label",
                 bindingNames[i],
                 new Vector2(-260f, rowY),
-                new Vector2(340f, 54f),
+                new Vector2(340f, 48f),
                 24,
                 FontStyle.Normal);
             int bindingIndex = i;
@@ -785,7 +841,7 @@ public sealed class QuestPlayerController : MonoBehaviour
                 bindingNames[i] + " binding button",
                 string.Empty,
                 new Vector2(180f, rowY),
-                new Vector2(300f, 58f),
+                new Vector2(300f, 48f),
                 () => BeginKeyRebind(bindingIndex));
             keyBindingLabels[i] = bindingButton.GetComponentInChildren<Text>();
         }
@@ -1069,6 +1125,7 @@ public sealed class QuestPlayerController : MonoBehaviour
             moveLeftKey,
             moveRightKey,
             grabKey,
+            releaseKey,
             extinguisherKey
         };
         for (int i = 0; i < bindings.Length; i++)
@@ -1102,6 +1159,9 @@ public sealed class QuestPlayerController : MonoBehaviour
                 grabKey = key;
                 break;
             case 5:
+                releaseKey = key;
+                break;
+            case 6:
                 extinguisherKey = key;
                 break;
         }
@@ -1116,6 +1176,7 @@ public sealed class QuestPlayerController : MonoBehaviour
             moveLeftKey,
             moveRightKey,
             grabKey,
+            releaseKey,
             extinguisherKey
         };
         for (int i = 0; i < keyBindingLabels.Length; i++)
@@ -1516,6 +1577,11 @@ public sealed class QuestPlayerController : MonoBehaviour
             bool pickedUp = false;
             if (hand != null && grabbable != null)
             {
+                if (HasHeldObject && !grabbable.IsHeldBy(hand))
+                {
+                    return null;
+                }
+
                 if (!grabbable.IsHeld)
                 {
                     if (!grabbable.TryGrab(hand))
@@ -1557,7 +1623,7 @@ public sealed class QuestPlayerController : MonoBehaviour
 
     private QuestGrabbable TryGrabNearby(Transform hand)
     {
-        if (hand == null || !hand.gameObject.activeInHierarchy)
+        if (HasHeldObject || hand == null || !hand.gameObject.activeInHierarchy)
         {
             return null;
         }
@@ -1609,6 +1675,11 @@ public sealed class QuestPlayerController : MonoBehaviour
 
     private QuestGrabbable TryGrabFromRay(Ray ray, Transform hand)
     {
+        if (HasHeldObject)
+        {
+            return null;
+        }
+
         if (!Physics.Raycast(ray, out RaycastHit hit, interactionDistance))
         {
             return null;
@@ -1630,18 +1701,6 @@ public sealed class QuestPlayerController : MonoBehaviour
         }
 
         return grabbable;
-    }
-
-    private bool ShouldReleaseHeldObjectOnDesktopClick(Ray ray)
-    {
-        if (!Physics.Raycast(ray, out RaycastHit hit, interactionDistance))
-        {
-            return true;
-        }
-
-        return hit.collider.GetComponentInParent<QuestGrabbable>() == null
-            && hit.collider.GetComponentInParent<CaramelCandyQuestTarget>() == null
-            && hit.collider.GetComponentInParent<OperablePanel>() == null;
     }
 
     private void CreatePickupNotification()
@@ -1761,6 +1820,8 @@ public sealed class QuestPlayerController : MonoBehaviour
             heldObject = null;
         }
     }
+
+    private bool HasHeldObject => leftHeldObject != null || rightHeldObject != null;
 
     private static bool IsFireExtinguisher(QuestGrabbable grabbable)
     {
