@@ -48,5 +48,10 @@ public sealed class OperablePanel : MonoBehaviour
         openAngle = angle;
         animationDuration = duration;
         startsOpen = initiallyOpen;
+        isOpen = initiallyOpen;
+        targetRotation = isOpen
+            ? closedRotation * Quaternion.Euler(0f, openAngle, 0f)
+            : closedRotation;
+        transform.localRotation = targetRotation;
     }
 }
