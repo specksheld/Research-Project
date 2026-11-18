@@ -1503,42 +1503,6 @@ public sealed class QuestPlayerController : MonoBehaviour
         playerCamera.transform.position = transform.TransformPoint(safeCameraPosition);
     }
 
-    private void KeepCameraInsideCharacterController()
-    {
-        if (isThirdPerson || playerCamera == null || characterController == null)
-        {
-            return;
-        }
-
-        Vector3 cameraPosition = transform.InverseTransformPoint(playerCamera.transform.position);
-        Vector3 capsuleCenter = characterController.center;
-        float capsuleLineHalfLength = Mathf.Max(
-            0f,
-            characterController.height * 0.5f - characterController.radius);
-        float lineY = capsuleCenter.y + Mathf.Clamp(
-            cameraPosition.y - capsuleCenter.y,
-            -capsuleLineHalfLength,
-            capsuleLineHalfLength);
-        Vector3 closestPointOnCapsuleLine = new Vector3(
-            capsuleCenter.x,
-            lineY,
-            capsuleCenter.z);
-        Vector3 offsetFromCapsuleLine = cameraPosition - closestPointOnCapsuleLine;
-        float safeRadius = Mathf.Max(
-            0f,
-            characterController.radius - characterController.skinWidth);
-        float safeRadiusSquared = safeRadius * safeRadius;
-
-        if (offsetFromCapsuleLine.sqrMagnitude <= safeRadiusSquared)
-        {
-            return;
-        }
-
-        Vector3 safeCameraPosition =
-            closestPointOnCapsuleLine + offsetFromCapsuleLine.normalized * safeRadius;
-        playerCamera.transform.position = transform.TransformPoint(safeCameraPosition);
-    }
-
     private static bool IsTriggerPressed(InputDevice device)
     {
         if (!device.isValid)
