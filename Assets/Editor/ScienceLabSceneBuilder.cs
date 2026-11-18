@@ -604,17 +604,14 @@ public static class ScienceLabSceneBuilder
         CreateCylinder(
             "Lab stool seat", parent, new Vector3(x, 0.63f, z),
             new Vector3(0.56f, 0.07f, 0.56f), cabinetMaterial);
-        CreateCylinder(
-            "Lab stool post", parent, new Vector3(x, 0.34f, z),
-            new Vector3(0.09f, 0.24f, 0.09f), steelMaterial, false);
         for (int leg = 0; leg < 4; leg++)
         {
             float angle = 45f + leg * 90f;
             Vector3 offset = Quaternion.Euler(0f, angle, 0f) * new Vector3(0.23f, 0f, 0f);
-            CreateBox(
+            CreateCylinder(
                 "Lab stool leg", parent,
-                new Vector3(x + offset.x, 0.16f, z + offset.z),
-                new Vector3(0.055f, 0.32f, 0.055f), steelMaterial, false);
+                new Vector3(x + offset.x, 0.28f, z + offset.z),
+                new Vector3(0.055f, 0.28f, 0.055f), steelMaterial, false);
         }
     }
 
@@ -726,37 +723,19 @@ public static class ScienceLabSceneBuilder
 
     private static void BuildSafetyStation(Transform parent)
     {
-        CreateCylinder(
+        GameObject extinguisher = CreateCylinder(
             "Fire extinguisher", parent, new Vector3(5.25f, 0.45f, -2.3f),
             new Vector3(0.22f, 0.38f, 0.22f), safetyRedMaterial);
+        Material extinguisherRubberMaterial = GetOrCreateMaterial(
+            "LabExtinguisherRubber", new Color32(20, 20, 20, 255));
+        CreateCylinder(
+            "Extinguisher hose", extinguisher.transform,
+            new Vector3(0.56f, 0.66f, 0f), new Vector3(0.12f, 0.46f, 0.12f),
+            extinguisherRubberMaterial, false);
         CreateBox(
-            "Extinguisher instruction label", parent, new Vector3(5.025f, 0.48f, -2.3f),
-            new Vector3(0.012f, 0.15f, 0.13f), trimMaterial, false);
-        CreateCylinder(
-            "Extinguisher valve", parent, new Vector3(5.25f, 0.91f, -2.3f),
-            new Vector3(0.07f, 0.06f, 0.07f), steelMaterial, false);
-        CreateCylinder(
-            "Extinguisher carry handle", parent, new Vector3(5.25f, 1.015f, -2.3f),
-            new Vector3(0.025f, 0.07f, 0.025f), equipmentMaterial, false,
-            new Vector3(0f, 0f, 90f));
-        CreateCylinder(
-            "Extinguisher nozzle", parent, new Vector3(5.12f, 0.98f, -2.3f),
-            new Vector3(0.025f, 0.08f, 0.025f), equipmentMaterial, false,
-            new Vector3(0f, 0f, 90f));
-        CreateCylinder(
-            "Extinguisher hose", parent, new Vector3(5.47f, 0.58f, -2.3f),
-            new Vector3(0.025f, 0.28f, 0.025f), equipmentMaterial, false);
-        CreateCylinder(
-            "Extinguisher gauge rim", parent, new Vector3(5.005f, 0.78f, -2.3f),
-            new Vector3(0.075f, 0.035f, 0.075f), steelMaterial, false,
-            new Vector3(0f, 0f, 90f));
-        CreateCylinder(
-            "Extinguisher gauge face", parent, new Vector3(4.965f, 0.78f, -2.3f),
-            new Vector3(0.056f, 0.015f, 0.056f), trimMaterial, false,
-            new Vector3(0f, 0f, 90f));
-        CreateBox(
-            "Extinguisher gauge needle", parent, new Vector3(4.946f, 0.78f, -2.3f),
-            new Vector3(0.008f, 0.008f, 0.035f), safetyRedMaterial, false);
+            "Extinguisher spray handle", extinguisher.transform,
+            new Vector3(0.45f, 1.03f, 0f), new Vector3(0.82f, 0.09f, 0.18f),
+            extinguisherRubberMaterial, false);
     }
 
     private static void BuildChemicalStorage(Transform parent, float x, float z)

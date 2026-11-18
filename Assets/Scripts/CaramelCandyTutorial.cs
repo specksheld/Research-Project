@@ -158,6 +158,8 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             return;
         }
 
+        SimplifyLabStools();
+
         Material storageWallMaterial = CreateMaterial(new Color32(213, 218, 210, 255));
         Material storageTrimMaterial = CreateMaterial(new Color32(111, 130, 116, 255));
         sodiumBicarbonateShelfPosition = CaramelCandyStorageRoom.Build(
@@ -173,6 +175,47 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         CreateWaterContainer();
         CreateFireSystem();
         RefreshInstruction();
+    }
+
+    private void SimplifyLabStools()
+    {
+        GameObject cylinderPrototype = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        Mesh cylinderMesh = cylinderPrototype.GetComponent<MeshFilter>().sharedMesh;
+        cylinderPrototype.SetActive(false);
+        Object.Destroy(cylinderPrototype);
+
+        Transform[] sceneTransforms = labRoot.GetComponentsInChildren<Transform>(true);
+        foreach (Transform item in sceneTransforms)
+        {
+            if (item.name == "Lab stool post")
+            {
+                item.gameObject.SetActive(false);
+                Object.Destroy(item.gameObject);
+                continue;
+            }
+
+            if (item.name != "Lab stool leg")
+            {
+                continue;
+            }
+
+            MeshFilter meshFilter = item.GetComponent<MeshFilter>();
+            if (meshFilter != null)
+            {
+                meshFilter.sharedMesh = cylinderMesh;
+            }
+
+            Collider collider = item.GetComponent<Collider>();
+            if (collider != null)
+            {
+                collider.enabled = false;
+                Object.Destroy(collider);
+            }
+
+            item.localPosition = new Vector3(item.localPosition.x, 0.28f, item.localPosition.z);
+            item.localRotation = Quaternion.identity;
+            item.localScale = new Vector3(0.055f, 0.28f, 0.055f);
+        }
     }
 
     private void LateUpdate()
@@ -550,6 +593,10 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private void CreateFireSystem()
     {
         fireExtinguisher = GameObject.Find("Fire extinguisher")?.transform;
+        Material extinguisherRubberMaterial =
+            CreateMaterial(new Color32(20, 20, 20, 255), 0.05f);
+        SimplifyFireExtinguisherModel(extinguisherRubberMaterial);
+
         fireOuterMaterial = CreateMaterial(new Color32(255, 91, 18, 255), 0.35f);
         fireInnerMaterial = CreateMaterial(new Color32(255, 208, 64, 255), 0.25f);
         smokeMaterial = CreateMaterial(new Color32(56, 49, 45, 205), 0.15f);
@@ -608,6 +655,55 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         extinguisherStream.endColor = new Color32(242, 245, 231, 40);
         extinguisherStream.sharedMaterial = extinguisherStreamMaterial;
         extinguisherStream.enabled = false;
+    }
+
+    private void SimplifyFireExtinguisherModel(Material rubberMaterial)
+    {
+        if (fireExtinguisher == null)
+        {
+            return;
+        }
+
+        string[] extraPartNames =
+        {
+            "Extinguisher instruction label",
+            "Extinguisher valve",
+            "Extinguisher nozzle",
+            "Extinguisher gauge rim",
+            "Extinguisher gauge face",
+            "Extinguisher gauge needle"
+        };
+        foreach (string partName in extraPartNames)
+        {
+            GameObject extraPart = GameObject.Find(partName);
+            if (extraPart != null)
+            {
+                extraPart.SetActive(false);
+                Object.Destroy(extraPart);
+            }
+        }
+
+        Transform hose = GameObject.Find("Extinguisher hose")?.transform;
+        if (hose != null)
+        {
+            hose.SetParent(fireExtinguisher, false);
+            hose.localPosition = new Vector3(0.56f, 0.66f, 0f);
+            hose.localScale = new Vector3(0.12f, 0.46f, 0.12f);
+            hose.localEulerAngles = Vector3.zero;
+            hose.GetComponent<MeshRenderer>().sharedMaterial = rubberMaterial;
+        }
+
+        Transform sprayHandle = GameObject.Find("Extinguisher spray handle")?.transform
+            ?? GameObject.Find("Extinguisher carry handle")?.transform;
+        if (sprayHandle != null)
+        {
+            sprayHandle.SetParent(fireExtinguisher, false);
+            sprayHandle.name = "Extinguisher spray handle";
+            sprayHandle.localPosition = new Vector3(0.45f, 1.03f, 0f);
+            sprayHandle.localScale = new Vector3(0.12f, 0.32f, 0.12f);
+            sprayHandle.localEulerAngles = new Vector3(0f, 0f, 90f);
+            sprayHandle.GetComponent<MeshRenderer>().sharedMaterial = rubberMaterial;
+        }
     }
 
     private static void ConfigureEmission(Material material, Color color)
