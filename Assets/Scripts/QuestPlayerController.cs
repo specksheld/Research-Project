@@ -82,6 +82,7 @@ public sealed class QuestPlayerController : MonoBehaviour
     private Canvas pauseMenuCanvas;
     private GameObject pauseMainPanel;
     private GameObject pauseSettingsPanel;
+    private GameObject desktopCrosshair;
     private GraphicRaycaster pauseMenuRaycaster;
     private readonly Text[] keyBindingLabels = new Text[7];
     private Button questLayoutButton;
@@ -113,6 +114,10 @@ public sealed class QuestPlayerController : MonoBehaviour
         Application.onBeforeRender -= KeepCameraInsideCharacterController;
         SetDesktopCursorLocked(false);
         SetPauseMenuVisible(false);
+        if (desktopCrosshair != null)
+        {
+            desktopCrosshair.SetActive(false);
+        }
     }
 
     private void Start()
@@ -135,6 +140,7 @@ public sealed class QuestPlayerController : MonoBehaviour
         LoadControlSettings();
         CreatePickupNotification();
         CreatePauseMenu();
+        CreateDesktopCrosshair();
         RegisterSceneGrabbables();
         caramelCandyTutorial = GetComponent<CaramelCandyTutorial>();
         if (caramelCandyTutorial == null)
@@ -227,11 +233,11 @@ public sealed class QuestPlayerController : MonoBehaviour
             {
                 if (leftHeldObject != null)
                 {
-                    ReleaseHeldObject(ref leftHeldObject, leftHandVelocity);
+                    ReleaseHeldObject(ref leftHeldObject);
                 }
                 else if (rightHeldObject != null)
                 {
-                    ReleaseHeldObject(ref rightHeldObject, rightHandVelocity);
+                    ReleaseHeldObject(ref rightHeldObject);
                 }
             }
 
@@ -355,6 +361,7 @@ public sealed class QuestPlayerController : MonoBehaviour
     {
         isDesktopMode = enabled;
         SetDesktopCursorLocked(false);
+        UpdateDesktopCrosshairVisibility();
         if (playerCamera == null)
         {
             return;
@@ -428,6 +435,7 @@ public sealed class QuestPlayerController : MonoBehaviour
         rebindingKey = null;
         pauseUiTriggerWasPressed = false;
         SetDesktopCursorLocked(false);
+        UpdateDesktopCrosshairVisibility();
         if (visible)
         {
             HidePauseMenuHands();
@@ -458,6 +466,54 @@ public sealed class QuestPlayerController : MonoBehaviour
             rightTriggerWasPressed = GetQuestInteractionPressed(rightController);
             leftGripWasPressed = GetQuestPickupPressed(leftController);
             rightGripWasPressed = GetQuestPickupPressed(rightController);
+        }
+    }
+
+    private void CreateDesktopCrosshair()
+    {
+        GameObject canvasObject = new GameObject(
+            "Desktop crosshair",
+            typeof(RectTransform),
+            typeof(Canvas),
+            typeof(CanvasScaler));
+        Canvas canvas = canvasObject.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 100;
+
+        CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        CreateCrosshairDot(canvasObject.transform, "Crosshair outline", 10f, Color.black);
+        CreateCrosshairDot(canvasObject.transform, "Crosshair dot", 4f, Color.white);
+        desktopCrosshair = canvasObject;
+        UpdateDesktopCrosshairVisibility();
+    }
+
+    private static void CreateCrosshairDot(Transform parent, string objectName, float size, Color color)
+    {
+        GameObject dot = new GameObject(
+            objectName,
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(Image));
+        RectTransform rect = dot.GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = new Vector2(size, size);
+        Image image = dot.GetComponent<Image>();
+        image.color = color;
+        image.raycastTarget = false;
+    }
+
+    private void UpdateDesktopCrosshairVisibility()
+    {
+        if (desktopCrosshair != null)
+        {
+            desktopCrosshair.SetActive(isDesktopMode && !pauseMenuOpen);
         }
     }
 
@@ -1454,7 +1510,7 @@ public sealed class QuestPlayerController : MonoBehaviour
         }
         else if (!leftPickupPressed && leftGripWasPressed)
         {
-            ReleaseHeldObject(ref leftHeldObject, leftHandVelocity);
+            ReleaseHeldObject(ref leftHeldObject);
         }
 
         if (rightPickupPressed && !rightGripWasPressed)
@@ -1470,7 +1526,7 @@ public sealed class QuestPlayerController : MonoBehaviour
         }
         else if (!rightPickupPressed && rightGripWasPressed)
         {
-            ReleaseHeldObject(ref rightHeldObject, rightHandVelocity);
+            ReleaseHeldObject(ref rightHeldObject);
         }
 
         leftTriggerWasPressed = leftInteractionPressed;
@@ -1812,13 +1868,65 @@ public sealed class QuestPlayerController : MonoBehaviour
         }
     }
 
-    private static void ReleaseHeldObject(ref QuestGrabbable heldObject, Vector3 handVelocity)
+    private void ReleaseHeldObject(ref QuestGrabbable heldObject)
     {
-        if (heldObject != null)
+        if (heldObject == null)
         {
-            heldObject.Release(handVelocity);
-            heldObject = null;
+            return;
         }
+
+        heldObject.transform.position = GetViewPlacementPosition(heldObject);
+        heldObject.Release(Vector3.zero);
+        heldObject = null;
+    }
+
+    private Vector3 GetViewPlacementPosition(QuestGrabbable heldObject)
+    {
+        Transform view = playerCamera != null ? playerCamera.transform : transform;
+        Ray viewRay = new Ray(view.position, view.forward);
+        RaycastHit[] hits = Physics.RaycastAll(
+            viewRay,
+            interactionDistance,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore);
+
+        RaycastHit nearestHit = default;
+        bool foundSurface = false;
+        foreach (RaycastHit hit in hits)
+        {
+            Transform hitTransform = hit.collider.transform;
+            if (hitTransform == heldObject.transform
+                || hitTransform.IsChildOf(heldObject.transform)
+                || hitTransform == transform
+                || hitTransform.IsChildOf(transform))
+            {
+                continue;
+            }
+
+            if (!foundSurface || hit.distance < nearestHit.distance)
+            {
+                nearestHit = hit;
+                foundSurface = true;
+            }
+        }
+
+        if (!foundSurface)
+        {
+            return viewRay.GetPoint(1.25f);
+        }
+
+        Collider itemCollider = heldObject.GetComponent<Collider>();
+        if (itemCollider == null)
+        {
+            return nearestHit.point;
+        }
+
+        Vector3 extents = itemCollider.bounds.extents;
+        Vector3 normal = nearestHit.normal;
+        float surfaceOffset = Mathf.Abs(normal.x) * extents.x
+            + Mathf.Abs(normal.y) * extents.y
+            + Mathf.Abs(normal.z) * extents.z;
+        return nearestHit.point + normal * surfaceOffset;
     }
 
     private bool HasHeldObject => leftHeldObject != null || rightHeldObject != null;

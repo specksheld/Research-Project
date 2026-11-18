@@ -1001,7 +1001,6 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         this.pot = pot.transform;
         this.pot.position = position;
         pot.AddComponent<BoxCollider>().size = new Vector3(0.42f, 0.22f, 0.42f);
-        pot.AddComponent<Rigidbody>().isKinematic = true;
         pot.AddComponent<QuestGrabbable>().Configure(0.65f);
 
         GameObject body = new GameObject("Open metal pot");
@@ -1072,7 +1071,6 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         container.transform.position = new Vector3(10.4f, 1.08f, 3f);
         container.AddComponent<CapsuleCollider>().radius = 0.065f;
         container.GetComponent<CapsuleCollider>().height = 0.29f;
-        container.AddComponent<Rigidbody>().isKinematic = true;
         waterContainer = container.AddComponent<QuestGrabbable>();
         waterContainer.Configure(0.3f);
         container.AddComponent<CaramelCandyQuestTarget>().Configure(this, 4);
