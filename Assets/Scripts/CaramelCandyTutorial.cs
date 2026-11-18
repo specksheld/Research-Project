@@ -11,7 +11,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         "棚から炭酸水素ナトリウムを取ってくる",
         "重曹瓶を置いて、お玉を取る",
         "作業台を1回操作する",
-        "砂糖の瓶を持ち、鍋に注ぐ",
+        "砂糖の瓶を持って傾ける（鍋に向けなくても注げます）",
         "砂糖瓶を置き、水差しで鍋に水を注ぐ",
         "水差しを置き、鍋を加熱台に置く",
         "加熱ボタンを押す",
@@ -269,7 +269,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             if (sugarInPot < SugarRequired)
             {
                 instructionLabel.text = "手順 4 / " + instructions.Length + "\n"
-                    + instructions[currentStep] + "\n砂糖の瓶を鍋の上で傾けてください";
+                    + instructions[currentStep] + "\n瓶を傾けるだけで砂糖が鍋に入ります";
                 return;
             }
 
@@ -1129,7 +1129,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
                 streamMaterial = sugarMaterial;
                 remaining = remainingSugar;
                 initialAmount = InitialSugar;
-                rate = 0.09f;
+                rate = 0.24f;
                 break;
             case 4:
                 source = waterContainer;
@@ -1152,10 +1152,11 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
                 return;
         }
 
+        bool isSugarStep = currentStep == 3;
         if (source == null
             || !source.IsHeld
             || remaining <= 0f
-            || Vector3.Dot(source.transform.up, Vector3.up) >= 0.45f)
+            || Vector3.Dot(source.transform.up, Vector3.up) >= (isSugarStep ? 0.85f : 0.45f))
         {
             ingredientStream.enabled = false;
             return;
@@ -1163,9 +1164,10 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
         Vector3 spout = source.transform.TransformPoint(new Vector3(0f, 0.18f, 0f));
         Vector3 localSpout = pot.InverseTransformPoint(spout);
-        bool overPot = localSpout.y >= 0.08f
-            && localSpout.y <= 0.45f
-            && new Vector2(localSpout.x, localSpout.z).sqrMagnitude <= 0.0256f;
+        bool overPot = isSugarStep
+            || (localSpout.y >= 0.08f
+                && localSpout.y <= 0.45f
+                && new Vector2(localSpout.x, localSpout.z).sqrMagnitude <= 0.0256f);
         float poured = Mathf.Min(remaining, Time.deltaTime * rate);
         remaining -= poured;
         SetRemainingIngredientAmount(currentStep, remaining);
