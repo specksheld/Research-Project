@@ -1277,11 +1277,6 @@ public sealed class QuestPlayerController : MonoBehaviour
             return true;
         }
 
-        if (upperArm == null || forearm == null)
-        {
-            return;
-        }
-
         Vector3 elbow = Vector3.Lerp(shoulder, handPosition, 0.54f) + new Vector3(0f, -0.035f, 0.08f);
         SetCapsuleSegment(upperArm, shoulder, elbow);
         SetCapsuleSegment(forearm, elbow, handPosition);
@@ -1465,42 +1460,6 @@ public sealed class QuestPlayerController : MonoBehaviour
     private bool GetQuestPickupPressed(InputDevice device)
     {
         return swapQuestControls ? IsTriggerPressed(device) : IsGripPressed(device);
-    }
-
-    private void KeepCameraInsideCharacterController()
-    {
-        if (isThirdPerson || playerCamera == null || characterController == null)
-        {
-            return;
-        }
-
-        Vector3 cameraPosition = transform.InverseTransformPoint(playerCamera.transform.position);
-        Vector3 capsuleCenter = characterController.center;
-        float capsuleLineHalfLength = Mathf.Max(
-            0f,
-            characterController.height * 0.5f - characterController.radius);
-        float lineY = capsuleCenter.y + Mathf.Clamp(
-            cameraPosition.y - capsuleCenter.y,
-            -capsuleLineHalfLength,
-            capsuleLineHalfLength);
-        Vector3 closestPointOnCapsuleLine = new Vector3(
-            capsuleCenter.x,
-            lineY,
-            capsuleCenter.z);
-        Vector3 offsetFromCapsuleLine = cameraPosition - closestPointOnCapsuleLine;
-        float safeRadius = Mathf.Max(
-            0f,
-            characterController.radius - characterController.skinWidth);
-        float safeRadiusSquared = safeRadius * safeRadius;
-
-        if (offsetFromCapsuleLine.sqrMagnitude <= safeRadiusSquared)
-        {
-            return;
-        }
-
-        Vector3 safeCameraPosition =
-            closestPointOnCapsuleLine + offsetFromCapsuleLine.normalized * safeRadius;
-        playerCamera.transform.position = transform.TransformPoint(safeCameraPosition);
     }
 
     private void KeepCameraInsideCharacterController()
