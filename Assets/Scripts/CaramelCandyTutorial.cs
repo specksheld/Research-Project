@@ -12,7 +12,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         "重曹瓶を置いて、お玉を取る",
         "作業台を1回操作する",
         "砂糖の瓶を持って傾ける（鍋に向けなくても注げます）",
-        "砂糖瓶を置き、水差しで鍋に水を注ぐ",
+        "砂糖瓶を置き、水差しを持って傾ける（鍋に向けなくても注げます）",
         "水差しを置き、鍋を加熱台に置く",
         "加熱ボタンを押す",
         "シロップの色を見ながら加熱を止める",
@@ -279,7 +279,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             if (potWaterAmount < WaterRequired)
             {
                 instructionLabel.text = "手順 5 / " + instructions.Length + "\n"
-                    + instructions[currentStep] + "\n砂糖瓶を置き、水差しを鍋に傾けてください";
+                    + instructions[currentStep] + "\n水差しを傾けるだけで水が鍋に入ります";
                 return;
             }
 
@@ -1152,11 +1152,11 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
                 return;
         }
 
-        bool isSugarStep = currentStep == 3;
+        bool isEasyPourStep = currentStep == 3 || currentStep == 4;
         if (source == null
             || !source.IsHeld
             || remaining <= 0f
-            || Vector3.Dot(source.transform.up, Vector3.up) >= (isSugarStep ? 0.85f : 0.45f))
+            || Vector3.Dot(source.transform.up, Vector3.up) >= (isEasyPourStep ? 0.85f : 0.45f))
         {
             ingredientStream.enabled = false;
             return;
@@ -1164,7 +1164,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
         Vector3 spout = source.transform.TransformPoint(new Vector3(0f, 0.18f, 0f));
         Vector3 localSpout = pot.InverseTransformPoint(spout);
-        bool overPot = isSugarStep
+        bool overPot = isEasyPourStep
             || (localSpout.y >= 0.08f
                 && localSpout.y <= 0.45f
                 && new Vector2(localSpout.x, localSpout.z).sqrMagnitude <= 0.0256f);
