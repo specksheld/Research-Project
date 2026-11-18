@@ -10,7 +10,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     {
         "棚から炭酸水素ナトリウムを取ってくる",
         "作業台からお玉を取ってくる",
-        "作業台に材料と道具を揃える",
+        "作業台を1回操作する",
         "砂糖を鍋に入れる",
         "水差しを傾けて鍋に水を注ぐ",
         "材料を入れた鍋を加熱台に置く",
@@ -1472,9 +1472,20 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             return;
         }
 
-        instructionLabel.text = currentStep < instructions.Length
-            ? "手順 " + (currentStep + 1) + " / " + instructions.Length + "\n" + instructions[currentStep]
-            : "完成\nカルメ焼きの断面を観察しよう";
+        if (currentStep >= instructions.Length)
+        {
+            instructionLabel.text = "完成\nカルメ焼きの断面を観察しよう";
+        }
+        else if (currentStep == 2)
+        {
+            instructionLabel.text = "手順 3 / " + instructions.Length + "\n"
+                + instructions[currentStep] + "\n材料とお玉は自動で並びます";
+        }
+        else
+        {
+            instructionLabel.text = "手順 " + (currentStep + 1) + " / " + instructions.Length
+                + "\n" + instructions[currentStep];
+        }
     }
 
     private GameObject CreateTargetBox(
