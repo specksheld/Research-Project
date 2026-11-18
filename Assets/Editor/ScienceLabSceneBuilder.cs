@@ -622,25 +622,25 @@ public static class ScienceLabSceneBuilder
     {
         CreateCylinder(
             "Graduated beaker", parent, new Vector3(x - 0.38f, 1.08f, z),
-            new Vector3(0.24f, 0.16f, 0.24f), labGlassMaterial, false, true);
+            new Vector3(0.24f, 0.16f, 0.24f), labGlassMaterial, false, false);
         CreateCylinder(
             "Blue solution", parent, new Vector3(x - 0.38f, 1.0f, z),
-            new Vector3(0.19f, 0.07f, 0.19f), chemicalBlueMaterial, false, true);
+            new Vector3(0.19f, 0.07f, 0.19f), chemicalBlueMaterial, false, false);
         CreateSphere(
             "Round flask", parent, new Vector3(x + 0.12f, 1.12f, z - 0.08f),
-            new Vector3(0.34f, 0.38f, 0.34f), labGlassMaterial, true);
+            new Vector3(0.34f, 0.38f, 0.34f), labGlassMaterial, false);
         CreateCylinder(
             "Round flask neck", parent, new Vector3(x + 0.12f, 1.38f, z - 0.08f),
-            new Vector3(0.1f, 0.12f, 0.1f), labGlassMaterial, false, true);
+            new Vector3(0.1f, 0.12f, 0.1f), labGlassMaterial, false, false);
         CreateCylinder(
             "Amber sample bottle", parent, new Vector3(x + 0.55f, 1.08f, z + 0.12f),
-            new Vector3(0.18f, 0.16f, 0.18f), labGlassMaterial, false, true);
+            new Vector3(0.18f, 0.16f, 0.18f), labGlassMaterial, false, false);
         CreateCylinder(
             "Amber sample", parent, new Vector3(x + 0.55f, 1.02f, z + 0.12f),
-            new Vector3(0.14f, 0.07f, 0.14f), chemicalAmberMaterial, false, true);
+            new Vector3(0.14f, 0.07f, 0.14f), chemicalAmberMaterial, false, false);
         CreateBox(
             "Bottle stopper", parent, new Vector3(x + 0.55f, 1.27f, z + 0.12f),
-            new Vector3(0.12f, 0.06f, 0.12f), safetyRedMaterial, false, true);
+            new Vector3(0.12f, 0.06f, 0.12f), safetyRedMaterial, false, false);
     }
 
     private static void BuildMicroscope(Transform parent, float x, float z)
@@ -843,7 +843,7 @@ public static class ScienceLabSceneBuilder
         bool keepCollider = true,
         Vector3 localEulerAngles = default(Vector3))
     {
-        return CreateCylinder(name, parent, localPosition, localScale, material, keepCollider, true, localEulerAngles);
+        return CreateCylinder(name, parent, localPosition, localScale, material, keepCollider, false, localEulerAngles);
     }
 
     private static GameObject CreateCylinder(
@@ -895,7 +895,7 @@ public static class ScienceLabSceneBuilder
         Vector3 localPosition,
         Vector3 localScale,
         Material material,
-        bool grabbable = true)
+        bool grabbable = false)
     {
         GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         sphere.name = name;
@@ -1579,7 +1579,7 @@ public static class ScienceLabSceneBuilder
         Vector3 localScale,
         Material material,
         bool keepCollider = true,
-        bool grabbable = true)
+        bool grabbable = false)
     {
         GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
         box.name = name;

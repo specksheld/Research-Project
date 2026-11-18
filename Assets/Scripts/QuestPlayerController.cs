@@ -13,10 +13,6 @@ public sealed class QuestPlayerController : MonoBehaviour
 {
     private static readonly string[] GrabbableItemNames =
     {
-        "Graduated beaker",
-        "Round flask",
-        "Amber sample bottle",
-        "Test tube",
         "Fire extinguisher"
     };
 
@@ -1750,14 +1746,6 @@ public sealed class QuestPlayerController : MonoBehaviour
                 return "水差し";
             case "Sugar and water pot":
                 return "鍋";
-            case "Graduated beaker":
-                return "メスシリンダー";
-            case "Round flask":
-                return "丸底フラスコ";
-            case "Amber sample bottle":
-                return "褐色試薬瓶";
-            case "Test tube":
-                return "試験管";
             case "Fire extinguisher":
                 return "消火器";
             default:
@@ -1801,27 +1789,40 @@ public sealed class QuestPlayerController : MonoBehaviour
         Transform[] sceneTransforms = FindObjectsOfType<Transform>();
         foreach (Transform item in sceneTransforms)
         {
-            if (Array.IndexOf(GrabbableItemNames, item.name) < 0
-                || item.GetComponent<QuestGrabbable>() != null)
+            QuestGrabbable grabbable = item.GetComponent<QuestGrabbable>();
+            bool isAllowedGrabbable = Array.IndexOf(GrabbableItemNames, item.name) >= 0;
+            if (!isAllowedGrabbable)
+            {
+                if (grabbable != null
+                    && item.GetComponent<CaramelCandyQuestTarget>() == null)
+                {
+                    Rigidbody body = item.GetComponent<Rigidbody>();
+                    if (body != null)
+                    {
+                        body.velocity = Vector3.zero;
+                        body.angularVelocity = Vector3.zero;
+                        body.useGravity = false;
+                        body.isKinematic = true;
+                    }
+
+                    UnityEngine.Object.Destroy(grabbable);
+                }
+
+                continue;
+            }
+
+            if (grabbable != null)
             {
                 continue;
             }
 
             if (item.GetComponent<Collider>() == null)
             {
-                if (item.name == "Ladle")
-                {
-                    item.gameObject.AddComponent<BoxCollider>().size =
-                        new Vector3(0.18f, 0.45f, 0.18f);
-                }
-                else
-                {
-                    item.gameObject.AddComponent<CapsuleCollider>();
-                }
+                item.gameObject.AddComponent<CapsuleCollider>();
             }
 
-            QuestGrabbable grabbable = item.gameObject.AddComponent<QuestGrabbable>();
-            grabbable.Configure(item.name == "Fire extinguisher" ? 0.8f : 0.25f);
+            grabbable = item.gameObject.AddComponent<QuestGrabbable>();
+            grabbable.Configure(0.8f);
         }
     }
 
