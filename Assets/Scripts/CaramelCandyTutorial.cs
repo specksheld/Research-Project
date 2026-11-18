@@ -9,16 +9,16 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private readonly string[] instructions =
     {
         "棚から炭酸水素ナトリウムを取ってくる",
-        "作業台からお玉を取ってくる",
+        "重曹瓶を置いて、お玉を取る",
         "作業台を1回操作する",
-        "砂糖を鍋に入れる",
-        "水差しを傾けて鍋に水を注ぐ",
-        "材料を入れた鍋を加熱台に置く",
+        "砂糖の瓶を持ち、鍋に注ぐ",
+        "砂糖瓶を置き、水差しで鍋に水を注ぐ",
+        "水差しを置き、鍋を加熱台に置く",
         "加熱ボタンを押す",
         "シロップの色を見ながら加熱を止める",
-        "炭酸水素ナトリウムを加える",
-        "お玉で手早く混ぜる",
-        "冷まして、カルメ焼きの断面を観察する"
+        "重曹の瓶を鍋の上で傾けて加える",
+        "重曹瓶を置き、お玉で手早く混ぜる",
+        "生地が冷めたら冷却台を操作する"
     };
 
     private const float StepMarkerHeight = 0.42f;
@@ -174,6 +174,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         CreateSugarContainer();
         CreateWaterContainer();
         CreateFireSystem();
+        ValidateStepTargets();
         RefreshInstruction();
     }
 
@@ -278,7 +279,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             if (potWaterAmount < WaterRequired)
             {
                 instructionLabel.text = "手順 5 / " + instructions.Length + "\n"
-                    + instructions[currentStep] + "\n鍋の上で水差しを傾けてください";
+                    + instructions[currentStep] + "\n砂糖瓶を置き、水差しを鍋に傾けてください";
                 return;
             }
 
@@ -295,7 +296,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             if (Vector3.Distance(pot.position, HeatingPosition) > 0.3f)
             {
                 instructionLabel.text = "手順 6 / " + instructions.Length + "\n"
-                    + instructions[currentStep] + "\n材料を入れた鍋を加熱台に置いてください";
+                    + instructions[currentStep] + "\n水差しを置き、鍋を加熱台に置いてください";
                 return;
             }
         }
@@ -318,7 +319,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             if (bicarbonateInPot < BicarbonateRequired)
             {
                 instructionLabel.text = "手順 9 / " + instructions.Length + "\n"
-                    + instructions[currentStep] + "\n瓶を鍋の上で傾けてください";
+                    + instructions[currentStep] + "\n重曹の瓶を鍋の上で傾けてください";
                 return;
             }
 
@@ -331,7 +332,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
                 || Vector3.Distance(ladle.TransformPoint(new Vector3(0f, -0.07f, 0f)), pot.position) > 0.42f)
             {
                 instructionLabel.text = "手順 10 / " + instructions.Length + "\n"
-                    + instructions[currentStep] + "\nお玉を鍋に入れて混ぜてください";
+                    + instructions[currentStep] + "\n重曹瓶を置いてから、お玉で混ぜてください";
                 return;
             }
 
@@ -525,6 +526,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         }
         sodiumBicarbonate = jar.transform;
         SetStepTarget(0, jar.transform);
+        SetStepTarget(8, jar.transform);
         jar.AddComponent<QuestGrabbable>().Configure(0.25f);
         sodiumTarget = jar.AddComponent<CaramelCandyQuestTarget>();
         sodiumTarget.Configure(this, 0);
@@ -540,6 +542,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         ladle = ladleObject.transform;
         ladleObject.AddComponent<BoxCollider>().size = new Vector3(0.18f, 0.45f, 0.18f);
         SetStepTarget(1, ladle);
+        SetStepTarget(9, ladle);
         ladleObject.AddComponent<QuestGrabbable>().Configure(0.15f);
         ladleTarget = ladleObject.AddComponent<CaramelCandyQuestTarget>();
         ladleTarget.Configure(this, 1);
@@ -1063,6 +1066,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         sugarContainer = container.AddComponent<QuestGrabbable>();
         sugarContainer.Configure(0.3f);
         container.AddComponent<CaramelCandyQuestTarget>().Configure(this, 3);
+        SetStepTarget(3, container.transform);
     }
 
     private void CreateWaterContainer()
@@ -1074,6 +1078,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         waterContainer = container.AddComponent<QuestGrabbable>();
         waterContainer.Configure(0.3f);
         container.AddComponent<CaramelCandyQuestTarget>().Configure(this, 4);
+        SetStepTarget(4, container.transform);
 
         GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         body.name = "Water flask glass";
@@ -1514,6 +1519,42 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
         stepTargets[stepIndex] = target;
         stepTargetColliders[stepIndex] = target == null ? null : target.GetComponent<Collider>();
+    }
+
+    private void ValidateStepTargets()
+    {
+        for (int step = 0; step < instructions.Length; step++)
+        {
+            Transform target = stepTargets[step];
+            Collider targetCollider = stepTargetColliders[step];
+            if (target == null || targetCollider == null || !targetCollider.enabled)
+            {
+                Debug.LogError(
+                    "Caramel candy step " + (step + 1) + " has no active marker target collider.",
+                    this);
+                continue;
+            }
+
+            if (target.GetComponent<CaramelCandyQuestTarget>() == null)
+            {
+                Debug.LogError(
+                    "Caramel candy step " + (step + 1) + " has no interaction target.",
+                    this);
+            }
+
+            bool requiresGrabbable = step == 0
+                || step == 1
+                || step == 3
+                || step == 4
+                || step == 8
+                || step == 9;
+            if (requiresGrabbable && target.GetComponent<QuestGrabbable>() == null)
+            {
+                Debug.LogError(
+                    "Caramel candy step " + (step + 1) + " has no grabbable item.",
+                    this);
+            }
+        }
     }
 
     private void CreateStepMarker()
