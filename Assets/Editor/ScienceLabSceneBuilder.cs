@@ -28,6 +28,7 @@ public static class ScienceLabSceneBuilder
     private static Material glassMaterial;
     private static Material hardwareMaterial;
     private static Material avatarCoatMaterial;
+    private static Material avatarTrouserMaterial;
     private static Material avatarGloveMaterial;
     private static Material avatarControllerMaterial;
     private static Material humanSkinMaterial;
@@ -349,6 +350,8 @@ public static class ScienceLabSceneBuilder
             "LabHardware", new Color32(181, 181, 165, 255));
         avatarCoatMaterial = GetOrCreateMaterial(
             "LabAvatarCoat", new Color32(230, 233, 223, 255));
+        avatarTrouserMaterial = GetOrCreateMaterial(
+            "LabAvatarTrousers", new Color32(56, 75, 79, 255));
         avatarGloveMaterial = GetOrCreateMaterial(
             "LabAvatarGloves", new Color32(189, 115, 73, 255));
         avatarControllerMaterial = GetOrCreateMaterial(
@@ -925,7 +928,6 @@ public static class ScienceLabSceneBuilder
     private static void BuildSideWalls(Transform room)
     {
         float halfWidth = RoomWidth * 0.5f;
-        float halfDepth = RoomDepth * 0.5f;
         float bandHeight = 1.05f;
 
         for (int side = -1; side <= 1; side += 2)
