@@ -186,7 +186,7 @@ public sealed class QuestPlayerController : MonoBehaviour
 
         if (isDesktopMode)
         {
-            SetDesktopCursorLocked(Input.GetMouseButton(1));
+            SetDesktopCursorLocked(true);
             UpdateDesktopLook();
             UpdateDesktopHands();
             UpdateHandVelocity(leftHand, ref previousLeftHandPosition, ref leftHandVelocity);
@@ -591,7 +591,7 @@ public sealed class QuestPlayerController : MonoBehaviour
     public string GetDesktopQuestControlsHint()
     {
         return "・" + moveForwardKey + "/" + moveLeftKey + "/" + moveBackwardKey
-            + "/" + moveRightKey + "キー:移動 / 右マウスボタン＋マウス:視点操作\n"
+            + "/" + moveRightKey + "キー:移動 / マウス移動:視点操作\n"
             + "・左クリック:操作・取得 / 空き場所をクリック:アイテムを置く\n"
             + "・" + grabKey + "長押し:正面のアイテムを持つ・離す / "
             + extinguisherKey + "長押し:消火";
@@ -1161,7 +1161,7 @@ public sealed class QuestPlayerController : MonoBehaviour
 
     private void UpdateDesktopLook()
     {
-        if (playerCamera == null || !Input.GetMouseButton(1))
+        if (playerCamera == null)
         {
             return;
         }
