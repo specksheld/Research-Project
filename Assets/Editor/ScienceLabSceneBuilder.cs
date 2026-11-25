@@ -413,7 +413,6 @@ public static class ScienceLabSceneBuilder
         BuildChemicalStorage(contents, -1.1f, 3.15f);
         BuildDryingRack(contents, 1.8f, -2.0f);
         BuildWallCabinet(contents, -5.8f, 1.2f);
-        BuildSafetyNoticeBoard(contents, 5.9f, 2.1f);
     }
 
     private static void BuildLabExterior(Transform room)
@@ -795,22 +794,6 @@ public static class ScienceLabSceneBuilder
         CreateCylinder(
             "Wall cabinet handle", parent, new Vector3(x + 0.18f, 1.55f, z + 0.27f),
             new Vector3(0.04f, 0.08f, 0.04f), hardwareMaterial, false);
-    }
-
-    private static void BuildSafetyNoticeBoard(Transform parent, float x, float z)
-    {
-        CreateBox(
-            "Safety notice board", parent, new Vector3(x, 1.65f, z),
-            new Vector3(0.08f, 0.9f, 1.15f), trimMaterial, false);
-        CreateBox(
-            "Safety notice panel", parent, new Vector3(x - 0.02f, 1.65f, z),
-            new Vector3(0.04f, 0.75f, 0.98f), titleBoardMaterial, false);
-        CreateBox(
-            "Safety badge cross", parent, new Vector3(x - 0.02f, 1.78f, z + 0.1f),
-            new Vector3(0.05f, 0.3f, 0.12f), safetyRedMaterial, false);
-        CreateBox(
-            "Safety badge cross horizontal", parent, new Vector3(x - 0.02f, 1.78f, z + 0.1f),
-            new Vector3(0.15f, 0.05f, 0.12f), safetyRedMaterial, false);
     }
 
     private static GameObject CreateCylinder(

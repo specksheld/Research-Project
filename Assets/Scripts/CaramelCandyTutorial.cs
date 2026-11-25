@@ -16,7 +16,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         "水差しを置き、鍋を加熱台に置く",
         "加熱ボタンを押す",
         "シロップの色を見ながら加熱を止める",
-        "重曹の瓶を鍋の上で傾けて加える",
+        "重曹の瓶を傾けて加える（鍋に向けなくても注げます）",
         "重曹瓶を置き、お玉で手早く混ぜる",
         "生地が冷めたら冷却台を操作する"
     };
@@ -158,6 +158,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             return;
         }
 
+        RemoveAedLikeSafetyObjects();
         SimplifyLabStools();
 
         Material storageWallMaterial = CreateMaterial(new Color32(213, 218, 210, 255));
@@ -176,6 +177,27 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         CreateFireSystem();
         ValidateStepTargets();
         RefreshInstruction();
+    }
+
+    private void RemoveAedLikeSafetyObjects()
+    {
+        Transform[] sceneTransforms = labRoot.GetComponentsInChildren<Transform>(true);
+        foreach (Transform item in sceneTransforms)
+        {
+            string name = item.name;
+            if (name == "Safety equipment board"
+                || name == "Safety board green panel"
+                || name == "Safety cross"
+                || name == "Safety cross vertical"
+                || name == "Safety cross horizontal"
+                || name == "Safety notice board"
+                || name == "Safety notice panel"
+                || name == "Safety badge cross"
+                || name == "Safety badge cross horizontal")
+            {
+                Object.Destroy(item.gameObject);
+            }
+        }
     }
 
     private void SimplifyLabStools()
@@ -319,7 +341,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             if (bicarbonateInPot < BicarbonateRequired)
             {
                 instructionLabel.text = "手順 9 / " + instructions.Length + "\n"
-                    + instructions[currentStep] + "\n重曹の瓶を鍋の上で傾けてください";
+                    + instructions[currentStep] + "\n重曹の瓶を傾けるだけで鍋に入ります";
                 return;
             }
 
@@ -1152,7 +1174,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
                 return;
         }
 
-        bool isEasyPourStep = currentStep == 3 || currentStep == 4;
+        bool isEasyPourStep = currentStep == 3 || currentStep == 4 || currentStep == 8;
         if (source == null
             || !source.IsHeld
             || remaining <= 0f
