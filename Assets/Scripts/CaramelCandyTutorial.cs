@@ -244,10 +244,74 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private void LateUpdate()
     {
         UpdatePouring();
+        UpdateAutomaticQuestProgress();
         UpdateHeating();
         UpdateFire();
         UpdateStepMarker();
         UpdateDesktopControlsHint();
+    }
+
+    private void UpdateAutomaticQuestProgress()
+    {
+        if (isFireActive || roomBurnedOut)
+        {
+            return;
+        }
+
+        if (currentStep == 3)
+        {
+            QuestGrabbable sugar = sugarContainer;
+            if (sugarInPot >= SugarRequired
+                && (sugar == null || !sugar.IsHeld))
+            {
+                AdvanceStep();
+            }
+        }
+        else if (currentStep == 4)
+        {
+            QuestGrabbable water = waterContainer;
+            if (potWaterAmount >= WaterRequired
+                && (water == null || !water.IsHeld))
+            {
+                PrepareSugarAndWater();
+                AdvanceStep();
+            }
+        }
+        else if (currentStep == 5)
+        {
+            QuestGrabbable potGrabbable = pot == null
+                ? null
+                : pot.GetComponent<QuestGrabbable>();
+            if (potGrabbable != null
+                && !potGrabbable.IsHeld
+                && Vector3.Distance(pot.position, HeatingPosition) <= 0.3f)
+            {
+                AdvanceStep();
+            }
+        }
+        else if (currentStep == 8)
+        {
+            QuestGrabbable bicarbonate = sodiumBicarbonate == null
+                ? null
+                : sodiumBicarbonate.GetComponent<QuestGrabbable>();
+            if (bicarbonateInPot >= BicarbonateRequired
+                && (bicarbonate == null || !bicarbonate.IsHeld))
+            {
+                AddBicarbonate();
+                AdvanceStep();
+            }
+        }
+    }
+
+    private void AdvanceStep()
+    {
+        if (currentStep >= instructions.Length)
+        {
+            return;
+        }
+
+        currentStep++;
+        RefreshInstruction();
     }
 
     private void UpdateDesktopControlsHint()
@@ -295,6 +359,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
                 return;
             }
 
+            return;
         }
         else if (currentStep == 4)
         {
@@ -305,7 +370,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
                 return;
             }
 
-            PrepareSugarAndWater();
+            return;
         }
         else if (currentStep == 5)
         {
@@ -315,7 +380,11 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
                 return;
             }
 
-            if (Vector3.Distance(pot.position, HeatingPosition) > 0.3f)
+            QuestGrabbable potGrabbable = pot == null
+                ? null
+                : pot.GetComponent<QuestGrabbable>();
+            if ((potGrabbable != null && potGrabbable.IsHeld)
+                || Vector3.Distance(pot.position, HeatingPosition) > 0.3f)
             {
                 instructionLabel.text = "手順 6 / " + instructions.Length + "\n"
                     + instructions[currentStep] + "\n水差しを置き、鍋を加熱台に置いてください";
@@ -345,7 +414,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
                 return;
             }
 
-            AddBicarbonate();
+            return;
         }
         else if (currentStep == 9)
         {
@@ -371,8 +440,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             CreateFinishedCandy();
         }
 
-        currentStep++;
-        RefreshInstruction();
+        AdvanceStep();
     }
 
     private void CreateQuestDisplay()
