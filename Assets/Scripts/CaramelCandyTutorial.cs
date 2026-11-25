@@ -9,7 +9,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private readonly string[] instructions =
     {
         "棚から炭酸水素ナトリウムを取ってくる",
-        "重曹瓶を置いて、お玉を取る",
+        "重曹瓶を置いて手を空ける",
         "作業台を1回操作する",
         "砂糖の瓶を持って傾ける（鍋に向けなくても注げます）",
         "砂糖瓶を置き、水差しを持って傾ける（鍋に向けなくても注げます）",
@@ -17,7 +17,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         "加熱ボタンを押す",
         "シロップの色を見ながら加熱を止める",
         "重曹の瓶を傾けて加える（鍋に向けなくても注げます）",
-        "重曹瓶を置き、お玉で手早く混ぜる",
+        "重曹瓶を置き、鍋を1回操作する。お玉が自動で手早く混ぜる",
         "生地が冷めたら冷却台を操作する"
     };
 
@@ -418,15 +418,6 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         }
         else if (currentStep == 9)
         {
-            if (hand == null
-                || ladle == null
-                || Vector3.Distance(ladle.TransformPoint(new Vector3(0f, -0.07f, 0f)), pot.position) > 0.42f)
-            {
-                instructionLabel.text = "手順 10 / " + instructions.Length + "\n"
-                    + instructions[currentStep] + "\n重曹瓶を置いてから、お玉で混ぜてください";
-                return;
-            }
-
             StirMixture();
         }
         else if (currentStep == 10)
@@ -632,7 +623,6 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         ladle = ladleObject.transform;
         ladleObject.AddComponent<BoxCollider>().size = new Vector3(0.18f, 0.45f, 0.18f);
         SetStepTarget(1, ladle);
-        SetStepTarget(9, ladle);
         ladleObject.AddComponent<QuestGrabbable>().Configure(0.15f);
         ladleTarget = ladleObject.AddComponent<CaramelCandyQuestTarget>();
         ladleTarget.Configure(this, 1);
@@ -1030,7 +1020,6 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         PlaceOnBench(waterContainer.transform, new Vector3(10.4f, 1.08f, 3f));
         PlaceOnBench(sodiumBicarbonate, new Vector3(8.55f, 1.08f, 3f));
         sodiumTarget.Configure(this, 8);
-        ladleTarget.Configure(this, 9);
     }
 
     private static void PlaceOnBench(Transform item, Vector3 position)
@@ -1133,6 +1122,8 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         bicarbonateSprinkle = CreateParticles(pot.transform, "Bicarbonate added to syrup", 24);
         foamBubbles = CreateParticles(pot.transform, "Caramel foam bubbles", 20);
         bicarbonateSprinkle.gameObject.SetActive(false);
+        pot.AddComponent<CaramelCandyQuestTarget>().Configure(this, 9);
+        SetStepTarget(9, pot.transform);
         foamBubbles.gameObject.SetActive(false);
     }
 
