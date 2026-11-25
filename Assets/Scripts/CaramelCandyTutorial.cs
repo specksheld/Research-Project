@@ -70,6 +70,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private Material fireInnerMaterial;
     private Material smokeMaterial;
     private Material extinguisherStreamMaterial;
+    private Mesh fireFlameMesh;
     private int currentStep;
     private readonly Transform[] stepTargets = new Transform[11];
     private readonly Collider[] stepTargetColliders = new Collider[11];
@@ -684,6 +685,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         fireInnerMaterial = CreateMaterial(new Color32(255, 208, 64, 255), 0.25f);
         smokeMaterial = CreateMaterial(new Color32(56, 49, 45, 205), 0.15f);
         extinguisherStreamMaterial = CreateMaterial(new Color32(240, 244, 231, 210), 0.2f);
+        fireFlameMesh = CreateFireFlameMesh();
         ConfigureEmission(fireOuterMaterial, new Color32(255, 74, 12, 255));
         ConfigureEmission(fireInnerMaterial, new Color32(255, 190, 48, 255));
 
@@ -725,6 +727,19 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
                 new Vector3(0.48f, 0.38f, 0.48f),
                 smokeMaterial,
                 false);
+            if (i == 0)
+            {
+                GameObject fireLightObject = new GameObject("Fire glow");
+                fireLightObject.transform.SetParent(cluster.transform, false);
+                fireLightObject.transform.localPosition = new Vector3(0f, 0.42f, 0f);
+                Light fireLight = fireLightObject.AddComponent<Light>();
+                fireLight.type = LightType.Point;
+                fireLight.color = new Color32(255, 105, 28, 255);
+                fireLight.intensity = 2f;
+                fireLight.range = 3.5f;
+                fireLight.shadows = LightShadows.None;
+            }
+
             cluster.SetActive(false);
         }
 
@@ -806,18 +821,102 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         Material material,
         bool animate)
     {
-        GameObject orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        orb.name = objectName;
-        orb.transform.SetParent(parent, false);
-        orb.transform.localPosition = localPosition;
-        orb.transform.localScale = localScale;
-        orb.GetComponent<MeshRenderer>().sharedMaterial = material;
-        Object.Destroy(orb.GetComponent<Collider>());
+        GameObject visual;
         if (animate)
         {
-            fireFlames.Add(orb.transform);
+            visual = new GameObject(objectName);
+            visual.AddComponent<MeshFilter>().sharedMesh = fireFlameMesh;
+        }
+        else
+        {
+            visual = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Object.Destroy(visual.GetComponent<Collider>());
+        }
+
+        visual.name = objectName;
+        visual.transform.SetParent(parent, false);
+        visual.transform.localPosition = localPosition;
+        visual.transform.localScale = localScale;
+        MeshRenderer renderer = visual.GetComponent<MeshRenderer>();
+        if (renderer == null)
+        {
+            renderer = visual.AddComponent<MeshRenderer>();
+        }
+
+        renderer.sharedMaterial = material;
+        if (animate)
+        {
+            fireFlames.Add(visual.transform);
             fireFlameBaseScales.Add(localScale);
         }
+    }
+
+    private static Mesh CreateFireFlameMesh()
+    {
+        const int radialSegments = 12;
+        float[] heights = { 0f, 0.14f, 0.36f, 0.61f, 0.84f, 1f };
+        float[] radii = { 0.28f, 0.42f, 0.37f, 0.27f, 0.15f, 0.055f };
+        float[] centerX = { 0f, -0.02f, 0.015f, 0.07f, 0.06f, 0.11f };
+        float[] centerZ = { 0f, 0.01f, -0.015f, 0.025f, 0.01f, 0.025f };
+        List<Vector3> vertices = new List<Vector3>(heights.Length * radialSegments + 2);
+        List<int> triangles = new List<int>(heights.Length * radialSegments * 6);
+
+        for (int ring = 0; ring < heights.Length; ring++)
+        {
+            for (int segment = 0; segment < radialSegments; segment++)
+            {
+                float angle = segment * Mathf.PI * 2f / radialSegments;
+                vertices.Add(new Vector3(
+                    centerX[ring] + Mathf.Cos(angle) * radii[ring],
+                    heights[ring],
+                    centerZ[ring] + Mathf.Sin(angle) * radii[ring]));
+            }
+        }
+
+        int bottomCenter = vertices.Count;
+        vertices.Add(Vector3.zero);
+        int tip = vertices.Count;
+        vertices.Add(new Vector3(0.16f, 1.16f, 0.04f));
+
+        for (int ring = 0; ring < heights.Length - 1; ring++)
+        {
+            int lowerRing = ring * radialSegments;
+            int upperRing = (ring + 1) * radialSegments;
+            for (int segment = 0; segment < radialSegments; segment++)
+            {
+                int next = (segment + 1) % radialSegments;
+                int lower = lowerRing + segment;
+                int lowerNext = lowerRing + next;
+                int upper = upperRing + segment;
+                int upperNext = upperRing + next;
+                triangles.Add(lower);
+                triangles.Add(upper);
+                triangles.Add(upperNext);
+                triangles.Add(lower);
+                triangles.Add(upperNext);
+                triangles.Add(lowerNext);
+            }
+        }
+
+        int topRing = (heights.Length - 1) * radialSegments;
+        for (int segment = 0; segment < radialSegments; segment++)
+        {
+            int next = (segment + 1) % radialSegments;
+            triangles.Add(topRing + segment);
+            triangles.Add(tip);
+            triangles.Add(topRing + next);
+            triangles.Add(bottomCenter);
+            triangles.Add(segment);
+            triangles.Add((segment + 1) % radialSegments);
+        }
+
+        Mesh mesh = new Mesh();
+        mesh.name = "Tapered flame";
+        mesh.SetVertices(vertices);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
     }
 
     public void UpdateFireExtinguisherSpray(
