@@ -224,6 +224,11 @@ public static class ScienceLabSceneBuilder
             {
                 wallCabinet.localRotation = Quaternion.Euler(0f, 90f, 0f);
             }
+
+            if (contents.Find("Chemical Storage Cabinet Group") == null)
+            {
+                BuildChemicalStorage(contents, -2.85f, -4.12f);
+            }
         }
 
         EditorSceneManager.MarkSceneDirty(scene);
@@ -438,8 +443,7 @@ public static class ScienceLabSceneBuilder
         BuildTestTubeRack(contents, 4.25f, 2.55f);
         BuildBackStorage(contents);
         BuildSafetyStation(contents);
-        BuildChemicalStorage(contents, -1.1f, 3.15f);
-        BuildDryingRack(contents, 1.8f, -2.0f);
+        BuildChemicalStorage(contents, -2.85f, -4.12f);
         BuildWallCabinet(contents, -5.8f, 1.2f);
         BuildWallCabinet(contents, -5.8f, 1.2f);
     }
@@ -702,18 +706,6 @@ public static class ScienceLabSceneBuilder
         CreateBox(
             "Test tube rack upper rail", parent, new Vector3(x, 1.18f, z),
             new Vector3(0.68f, 0.045f, 0.42f), steelMaterial, false);
-        for (int tube = 0; tube < 5; tube++)
-        {
-            float tubeX = x - 0.24f + tube * 0.12f;
-            CreateCylinder(
-                "Test tube", parent, new Vector3(tubeX, 1.25f, z),
-                new Vector3(0.065f, 0.17f, 0.065f), labGlassMaterial, false);
-            CreateCylinder(
-                "Test sample", parent, new Vector3(tubeX, 1.13f, z),
-                new Vector3(0.048f, 0.07f, 0.048f),
-                tube % 2 == 0 ? chemicalBlueMaterial : chemicalAmberMaterial,
-                false);
-        }
     }
 
     private static void BuildBackStorage(Transform parent)
@@ -768,44 +760,29 @@ public static class ScienceLabSceneBuilder
 
     private static void BuildChemicalStorage(Transform parent, float x, float z)
     {
+        Transform cabinet = new GameObject("Chemical Storage Cabinet Group").transform;
+        cabinet.SetParent(parent, false);
+        cabinet.localPosition = new Vector3(x, 0f, z);
+        cabinet.localRotation = Quaternion.Euler(0f, 180f, 0f);
+
         CreateBox(
-            "Chemical storage cabinet", parent, new Vector3(x, 0.8f, z),
+            "Chemical storage cabinet", cabinet, new Vector3(0f, 0.8f, 0f),
             new Vector3(1.15f, 1.55f, 0.52f), cabinetMaterial);
         CreateBox(
-            "Chemical storage cabinet door", parent, new Vector3(x - 0.28f, 0.8f, z + 0.265f),
+            "Chemical storage cabinet door", cabinet, new Vector3(-0.28f, 0.8f, 0.265f),
             new Vector3(0.46f, 1.3f, 0.04f), steelMaterial, false);
         CreateBox(
-            "Chemical storage cabinet door 2", parent, new Vector3(x + 0.28f, 0.8f, z + 0.265f),
+            "Chemical storage cabinet door 2", cabinet, new Vector3(0.28f, 0.8f, 0.265f),
             new Vector3(0.46f, 1.3f, 0.04f), steelMaterial, false);
         for (int i = 0; i < 4; i++)
         {
-            float bottleX = x - 0.36f + i * 0.24f;
+            float bottleX = -0.36f + i * 0.24f;
             CreateCylinder(
-                "Storage bottle", parent, new Vector3(bottleX, 1.4f, z - 0.03f),
+                "Storage bottle", cabinet, new Vector3(bottleX, 1.4f, -0.03f),
                 new Vector3(0.1f, 0.2f, 0.1f), i % 2 == 0 ? chemicalBlueMaterial : chemicalAmberMaterial, false);
             CreateBox(
-                "Storage bottle cap", parent, new Vector3(bottleX, 1.58f, z - 0.03f),
+                "Storage bottle cap", cabinet, new Vector3(bottleX, 1.58f, -0.03f),
                 new Vector3(0.06f, 0.05f, 0.06f), steelMaterial, false);
-        }
-    }
-
-    private static void BuildDryingRack(Transform parent, float x, float z)
-    {
-        CreateBox(
-            "Drying rack base", parent, new Vector3(x, 0.72f, z),
-            new Vector3(0.88f, 0.08f, 0.42f), steelMaterial, false);
-        for (int side = -1; side <= 1; side += 2)
-        {
-            CreateCylinder(
-                "Drying rack leg", parent, new Vector3(x + side * 0.26f, 0.38f, z),
-                new Vector3(0.06f, 0.72f, 0.06f), steelMaterial, false);
-        }
-        for (int tube = 0; tube < 5; tube++)
-        {
-            float offset = -0.3f + tube * 0.15f;
-            CreateCylinder(
-                "Drying tube", parent, new Vector3(x + offset, 1.15f, z),
-                new Vector3(0.05f, 0.4f, 0.05f), labGlassMaterial, false);
         }
     }
 
