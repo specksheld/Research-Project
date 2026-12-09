@@ -188,16 +188,44 @@ public static class ScienceLabSceneBuilder
             return;
         }
 
-        if (room.transform.Find("Lab Contents") != null)
-        {
-            Debug.Log("Science Lab contents are already present.");
-            return;
-        }
-
         EnsureAssetFolder("Assets/Materials");
         EnsureAssetFolder(MaterialFolder);
         CreateMaterials();
-        BuildLabContents(room.transform);
+
+        Transform contents = room.transform.Find("Lab Contents");
+        if (contents == null)
+        {
+            BuildLabContents(room.transform);
+        }
+        else
+        {
+            Transform wallCabinet = contents.Find("Wall cabinet");
+            if (wallCabinet == null)
+            {
+                string[] legacyCabinetParts =
+                {
+                    "Wall cabinet body",
+                    "Wall cabinet door",
+                    "Wall cabinet door 2",
+                    "Wall cabinet handle"
+                };
+                foreach (string partName in legacyCabinetParts)
+                {
+                    Transform part = contents.Find(partName);
+                    if (part != null)
+                    {
+                        Object.DestroyImmediate(part.gameObject);
+                    }
+                }
+
+                BuildWallCabinet(contents, -5.8f, 1.2f);
+            }
+            else
+            {
+                wallCabinet.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            }
+        }
+
         EditorSceneManager.MarkSceneDirty(scene);
         AssetDatabase.SaveAssets();
         EditorSceneManager.SaveScene(scene);
@@ -412,6 +440,7 @@ public static class ScienceLabSceneBuilder
         BuildSafetyStation(contents);
         BuildChemicalStorage(contents, -1.1f, 3.15f);
         BuildDryingRack(contents, 1.8f, -2.0f);
+        BuildWallCabinet(contents, -5.8f, 1.2f);
         BuildWallCabinet(contents, -5.8f, 1.2f);
     }
 
@@ -782,17 +811,22 @@ public static class ScienceLabSceneBuilder
 
     private static void BuildWallCabinet(Transform parent, float x, float z)
     {
+        Transform cabinet = new GameObject("Wall cabinet").transform;
+        cabinet.SetParent(parent, false);
+        cabinet.localPosition = new Vector3(x, 0f, z);
+        cabinet.localRotation = Quaternion.Euler(0f, 90f, 0f);
+
         CreateBox(
-            "Wall cabinet body", parent, new Vector3(x, 1.55f, z),
+            "Wall cabinet body", cabinet, new Vector3(0f, 1.55f, 0f),
             new Vector3(0.8f, 1.1f, 0.42f), cabinetMaterial);
         CreateBox(
-            "Wall cabinet door", parent, new Vector3(x - 0.18f, 1.55f, z + 0.22f),
+            "Wall cabinet door", cabinet, new Vector3(-0.18f, 1.55f, 0.22f),
             new Vector3(0.3f, 0.86f, 0.04f), steelMaterial, false);
         CreateBox(
-            "Wall cabinet door 2", parent, new Vector3(x + 0.18f, 1.55f, z + 0.22f),
+            "Wall cabinet door 2", cabinet, new Vector3(0.18f, 1.55f, 0.22f),
             new Vector3(0.3f, 0.86f, 0.04f), steelMaterial, false);
         CreateCylinder(
-            "Wall cabinet handle", parent, new Vector3(x + 0.18f, 1.55f, z + 0.27f),
+            "Wall cabinet handle", cabinet, new Vector3(0.18f, 1.55f, 0.27f),
             new Vector3(0.04f, 0.08f, 0.04f), hardwareMaterial, false);
     }
 
