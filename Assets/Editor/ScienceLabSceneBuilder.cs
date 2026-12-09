@@ -763,7 +763,7 @@ public static class ScienceLabSceneBuilder
         Transform cabinet = new GameObject("Chemical Storage Cabinet Group").transform;
         cabinet.SetParent(parent, false);
         cabinet.localPosition = new Vector3(x, 0f, z);
-        cabinet.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        cabinet.localRotation = Quaternion.Euler(0f, 0f, 0f);
 
         CreateBox(
             "Chemical storage cabinet", cabinet, new Vector3(0f, 0.8f, 0f),
