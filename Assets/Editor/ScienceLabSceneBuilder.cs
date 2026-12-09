@@ -744,7 +744,7 @@ public static class ScienceLabSceneBuilder
     private static void BuildSafetyStation(Transform parent)
     {
         GameObject extinguisher = CreateCylinder(
-            "Fire extinguisher", parent, new Vector3(5.25f, 0.45f, -2.3f),
+            "Fire extinguisher", parent, new Vector3(6.6f, 0.45f, -1.6f),
             new Vector3(0.22f, 0.38f, 0.22f), safetyRedMaterial);
         Material extinguisherRubberMaterial = GetOrCreateMaterial(
             "LabExtinguisherRubber", new Color32(20, 20, 20, 255));
@@ -1267,6 +1267,7 @@ public static class ScienceLabSceneBuilder
     private static GameObject BuildTitleScreen()
     {
         GameObject titleScreen = new GameObject("Title Screen");
+        titleScreen.transform.localPosition = new Vector3(0f, -0.3f, 0f);
         CreateBox(
             "Title board",
             titleScreen.transform,
