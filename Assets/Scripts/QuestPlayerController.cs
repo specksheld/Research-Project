@@ -35,6 +35,7 @@ public sealed class QuestPlayerController : MonoBehaviour
     [SerializeField] private float interactionDistance = 3f;
     [SerializeField] private float desktopLookSensitivity = DefaultDesktopLookSensitivity;
     [SerializeField] private float grabRadius = 0.28f;
+    [SerializeField] private FireFlickerSettings fireFlickerSettings = new FireFlickerSettings();
 
     private CharacterController characterController;
     private TrackedPoseDriver trackedPoseDriver;
@@ -84,6 +85,7 @@ public sealed class QuestPlayerController : MonoBehaviour
     private GameObject pauseSettingsPanel;
     private GameObject desktopCrosshair;
     private GraphicRaycaster pauseMenuRaycaster;
+    private string desktopQuestControlsHint;
     private readonly Text[] keyBindingLabels = new Text[7];
     private Button questLayoutButton;
     private Text settingsStatusLabel;
@@ -148,7 +150,7 @@ public sealed class QuestPlayerController : MonoBehaviour
             caramelCandyTutorial = gameObject.AddComponent<CaramelCandyTutorial>();
         }
 
-        caramelCandyTutorial.Initialize(playerCamera);
+        caramelCandyTutorial.Initialize(playerCamera, fireFlickerSettings);
     }
 
     private void Update()
@@ -699,12 +701,17 @@ public sealed class QuestPlayerController : MonoBehaviour
 
     public string GetDesktopQuestControlsHint()
     {
-        return "・" + moveForwardKey + "/" + moveLeftKey + "/" + moveBackwardKey
-            + "/" + moveRightKey + "キー:移動 / マウス移動:視点操作\n"
-            + "・左クリック:対象操作・取得 / " + grabKey + ":正面のアイテムを取得 / "
-            + releaseKey + ":持っているアイテムを置く\n"
-            + "・同時に持てるアイテムは1個まで / "
-            + extinguisherKey + "長押し:消火";
+        if (desktopQuestControlsHint == null)
+        {
+            desktopQuestControlsHint = "・" + moveForwardKey + "/" + moveLeftKey + "/" + moveBackwardKey
+                + "/" + moveRightKey + "キー:移動 / マウス移動:視点操作\n"
+                + "・左クリック:対象操作・取得 / " + grabKey + ":正面のアイテムを取得 / "
+                + releaseKey + ":持っているアイテムを置く\n"
+                + "・同時に持てるアイテムは1個まで / "
+                + extinguisherKey + "長押し:消火";
+        }
+
+        return desktopQuestControlsHint;
     }
 
     private static KeyCode LoadKeyBinding(string preference, KeyCode defaultKey)
@@ -1221,6 +1228,8 @@ public sealed class QuestPlayerController : MonoBehaviour
                 extinguisherKey = key;
                 break;
         }
+
+        desktopQuestControlsHint = null;
     }
 
     private void UpdateKeyBindingLabels()

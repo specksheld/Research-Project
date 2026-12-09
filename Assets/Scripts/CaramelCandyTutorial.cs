@@ -54,6 +54,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
     private Camera playerCamera;
     private QuestPlayerController playerController;
+    private FireFlickerSettings fireFlickerSettings = new FireFlickerSettings();
     private Text instructionLabel;
     private Text desktopControlsLabel;
     private Text fireAlertLabel;
@@ -119,10 +120,15 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private bool roomBurnedOut;
     private float fireStartedAt;
     private float extinguisherProgress;
+    private int lastFireAlertSecond = -1;
 
-    public void Initialize(Camera cameraToTrack)
+    public void Initialize(Camera cameraToTrack, FireFlickerSettings flickerSettings)
     {
         playerCamera = cameraToTrack;
+        if (flickerSettings != null)
+        {
+            fireFlickerSettings = flickerSettings;
+        }
     }
 
     private void Start()
@@ -322,10 +328,19 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             return;
         }
 
-        desktopControlsLabel.gameObject.SetActive(playerController.IsDesktopMode);
-        if (playerController.IsDesktopMode)
+        bool isDesktopMode = playerController.IsDesktopMode;
+        if (desktopControlsLabel.gameObject.activeSelf != isDesktopMode)
         {
-            desktopControlsLabel.text = playerController.GetDesktopQuestControlsHint();
+            desktopControlsLabel.gameObject.SetActive(isDesktopMode);
+        }
+
+        if (isDesktopMode)
+        {
+            string controlsHint = playerController.GetDesktopQuestControlsHint();
+            if (desktopControlsLabel.text != controlsHint)
+            {
+                desktopControlsLabel.text = controlsHint;
+            }
         }
     }
 
@@ -727,18 +742,16 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
                 new Vector3(0.48f, 0.38f, 0.48f),
                 smokeMaterial,
                 false);
-            if (i == 0)
-            {
-                GameObject fireLightObject = new GameObject("Fire glow");
-                fireLightObject.transform.SetParent(cluster.transform, false);
-                fireLightObject.transform.localPosition = new Vector3(0f, 0.42f, 0f);
-                Light fireLight = fireLightObject.AddComponent<Light>();
-                fireLight.type = LightType.Point;
-                fireLight.color = new Color32(255, 105, 28, 255);
-                fireLight.intensity = 2f;
-                fireLight.range = 3.5f;
-                fireLight.shadows = LightShadows.None;
-            }
+            GameObject fireLightObject = new GameObject("Fire glow");
+            fireLightObject.transform.SetParent(cluster.transform, false);
+            fireLightObject.transform.localPosition = new Vector3(0f, 0.42f, 0f);
+            Light fireLight = fireLightObject.AddComponent<Light>();
+            fireLight.type = LightType.Point;
+            fireLight.color = new Color32(255, 105, 28, 255);
+            fireLight.intensity = fireFlickerSettings.baseIntensity;
+            fireLight.range = 3.5f;
+            fireLight.shadows = LightShadows.None;
+            fireLightObject.AddComponent<FireFlicker>().Configure(fireFlickerSettings);
 
             cluster.SetActive(false);
         }
@@ -989,6 +1002,11 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
     private void UpdateFire()
     {
+        if (!isFireActive && !roomBurnedOut)
+        {
+            return;
+        }
+
         for (int i = 0; i < fireFlames.Count; i++)
         {
             float flicker = 0.86f + Mathf.Sin(Time.time * 12f + i * 1.7f) * 0.14f;
@@ -1004,7 +1022,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         for (int i = 1; i < fireVisuals.Length; i++)
         {
             float spreadAt = (FireBurnoutDuration - 5f) * i / (fireVisuals.Length - 1f);
-            if (elapsed >= spreadAt)
+            if (elapsed >= spreadAt && !fireVisuals[i].activeSelf)
             {
                 fireVisuals[i].SetActive(true);
             }
@@ -1012,9 +1030,13 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
         if (fireAlertLabel != null)
         {
-            int remaining = Mathf.CeilToInt(FireBurnoutDuration - elapsed);
-            fireAlertLabel.text = "火災発生！消火器を持って炎に向けて操作してください\n"
-                + "部屋が全焼するまで: " + Mathf.Max(remaining, 0) + " 秒";
+            int remaining = Mathf.Max(Mathf.CeilToInt(FireBurnoutDuration - elapsed), 0);
+            if (remaining != lastFireAlertSecond)
+            {
+                lastFireAlertSecond = remaining;
+                fireAlertLabel.text = "火災発生！消火器を持って炎に向けて操作してください\n"
+                    + "部屋が全焼するまで: " + remaining + " 秒";
+            }
         }
 
         if (elapsed >= FireBurnoutDuration)
@@ -1029,6 +1051,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         isFireActive = true;
         fireStartedAt = Time.time;
         extinguisherProgress = 0f;
+        lastFireAlertSecond = -1;
         heaterGlowMaterial.color = new Color32(190, 32, 13, 255);
         fireVisuals[0].SetActive(true);
         if (instructionLabel != null)
@@ -1774,7 +1797,11 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
         if (currentStep >= stepTargets.Length)
         {
-            stepMarker.gameObject.SetActive(false);
+            if (stepMarker.gameObject.activeSelf)
+            {
+                stepMarker.gameObject.SetActive(false);
+            }
+
             return;
         }
 
@@ -1784,11 +1811,19 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             : stepTargetColliders[currentStep];
         if (target == null || targetCollider == null || !target.gameObject.activeInHierarchy)
         {
-            stepMarker.gameObject.SetActive(false);
+            if (stepMarker.gameObject.activeSelf)
+            {
+                stepMarker.gameObject.SetActive(false);
+            }
+
             return;
         }
 
-        stepMarker.gameObject.SetActive(true);
+        if (!stepMarker.gameObject.activeSelf)
+        {
+            stepMarker.gameObject.SetActive(true);
+        }
+
         Bounds bounds = targetCollider.bounds;
         float bob = Mathf.Sin(Time.time * 2.8f) * StepMarkerBobAmount;
         stepMarker.position = new Vector3(
