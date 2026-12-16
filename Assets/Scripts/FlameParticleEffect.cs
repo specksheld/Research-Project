@@ -199,7 +199,7 @@ public sealed class FlameParticleEffect : MonoBehaviour
         main.startLifetime = new ParticleSystem.MinMaxCurve(0.2f, 0.42f);
         main.startSpeed = new ParticleSystem.MinMaxCurve(0.28f, 0.52f);
         main.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.025f);
-        main.startColor = new Color32(255, 205, 104, 170);
+        main.startColor = new Color(1f, 205f / 255f, 104f / 255f, 170f / 255f);
 
         ParticleSystem.EmissionModule emission = particleSystem.emission;
         emission.rateOverTime = 1.5f;
