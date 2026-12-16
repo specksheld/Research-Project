@@ -760,19 +760,11 @@ public static class ScienceLabSceneBuilder
 
     private static void BuildSafetyStation(Transform parent)
     {
-        GameObject extinguisher = CreateCylinder(
-            "Fire extinguisher", parent, new Vector3(6.6f, 0.45f, -1.6f),
-            new Vector3(0.22f, 0.38f, 0.22f), safetyRedMaterial);
-        Material extinguisherRubberMaterial = GetOrCreateMaterial(
-            "LabExtinguisherRubber", new Color32(20, 20, 20, 255));
-        CreateCylinder(
-            "Extinguisher hose", extinguisher.transform,
-            new Vector3(0.56f, 0.66f, 0f), new Vector3(0.12f, 0.46f, 0.12f),
-            extinguisherRubberMaterial, false);
-        CreateBox(
-            "Extinguisher spray handle", extinguisher.transform,
-            new Vector3(0.45f, 1.03f, 0f), new Vector3(0.82f, 0.09f, 0.18f),
-            extinguisherRubberMaterial, false);
+        FireExtinguisherBuilder.Build(
+            parent,
+            new Vector3(6.6f, 0.45f, -1.6f),
+            safetyRedMaterial,
+            steelMaterial);
     }
 
     private static void BuildChemicalStorage(Transform parent, float x, float z)
