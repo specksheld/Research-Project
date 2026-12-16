@@ -57,6 +57,8 @@ public sealed class FireExtinguisherPowderSpray : MonoBehaviour
 
     private static void ConfigureParticleSystem(ParticleSystem particles, Material material)
     {
+        particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
         ParticleSystem.MainModule main = particles.main;
         main.duration = 1f;
         main.loop = true;
