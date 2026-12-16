@@ -28,19 +28,10 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private const float FireBurnoutDuration = 50f;
     private const float FireExtinguishDuration = 2f;
     private const float FireExtinguisherRange = 7f;
-    private static readonly Vector3[] FireSpreadPositions =
-    {
-        new Vector3(8.15f, 1.15f, 2.5f),
-        new Vector3(7.1f, 1.2f, 2.7f),
-        new Vector3(9.4f, 1.25f, 3.8f),
-        new Vector3(11.9f, 1.2f, 1.2f),
-        new Vector3(10.4f, 1.2f, -1.6f),
-        new Vector3(7f, 1.2f, -1.4f),
-        new Vector3(5.5f, 1.2f, 1.2f),
-        new Vector3(2.8f, 1.2f, 2.5f),
-        new Vector3(-1.5f, 1.2f, 1.5f),
-        new Vector3(1f, 1.2f, -2f)
-    };
+    private const int MaximumFireInstances = 16;
+    private const int MaximumSpreadColliders = 32;
+    private const float FireSpreadRadius = 2.8f;
+    private const float FireSpreadInterval = 2.5f;
     private const float InitialSugar = 0.24f;
     private const float InitialWater = 0.65f;
     private const float InitialBicarbonate = 0.18f;
@@ -62,16 +53,12 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private GameObject fireFailureOverlay;
     private Transform fireVisualRoot;
     private Transform fireExtinguisher;
-    private GameObject[] fireVisuals;
-    private readonly List<Transform> fireFlames = new List<Transform>();
-    private readonly List<Vector3> fireFlameBaseScales = new List<Vector3>();
+    private readonly List<GameObject> fireVisuals = new List<GameObject>();
+    private readonly HashSet<int> ignitedColliderIds = new HashSet<int>();
+    private readonly Collider[] spreadColliderBuffer = new Collider[MaximumSpreadColliders];
     private Transform labRoot;
     private Transform extinguisherSprayHandle;
     private FireExtinguisherPowderSpray extinguisherPowderSpray;
-    private Material fireOuterMaterial;
-    private Material fireInnerMaterial;
-    private Material smokeMaterial;
-    private Mesh fireFlameMesh;
     private int currentStep;
     private readonly Transform[] stepTargets = new Transform[11];
     private readonly Collider[] stepTargetColliders = new Collider[11];
@@ -119,6 +106,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private bool isFireActive;
     private bool roomBurnedOut;
     private float fireStartedAt;
+    private float nextFireSpreadAt;
     private float extinguisherProgress;
     private int lastFireAlertSecond = -1;
 
@@ -699,64 +687,8 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             SimplifyFireExtinguisherModel(extinguisherRubberMaterial);
         }
 
-        fireOuterMaterial = CreateMaterial(new Color32(255, 91, 18, 255), 0.35f);
-        fireInnerMaterial = CreateMaterial(new Color32(255, 208, 64, 255), 0.25f);
-        smokeMaterial = CreateMaterial(new Color32(56, 49, 45, 205), 0.15f);
-        fireFlameMesh = CreateFireFlameMesh();
-        ConfigureEmission(fireOuterMaterial, new Color32(255, 74, 12, 255));
-        ConfigureEmission(fireInnerMaterial, new Color32(255, 190, 48, 255));
-
         fireVisualRoot = new GameObject("Virtual fire effects").transform;
         fireVisualRoot.SetParent(labRoot, false);
-        fireVisuals = new GameObject[FireSpreadPositions.Length];
-        for (int i = 0; i < FireSpreadPositions.Length; i++)
-        {
-            GameObject cluster = new GameObject("Fire spread " + (i + 1));
-            cluster.transform.SetParent(fireVisualRoot, false);
-            cluster.transform.position = FireSpreadPositions[i];
-            fireVisuals[i] = cluster;
-
-            CreateFireOrb(
-                cluster.transform,
-                "Outer flame",
-                new Vector3(0f, 0.24f, 0f),
-                new Vector3(0.42f, 0.64f, 0.42f),
-                fireOuterMaterial,
-                true);
-            CreateFireOrb(
-                cluster.transform,
-                "Inner flame",
-                new Vector3(0f, 0.25f, 0f),
-                new Vector3(0.22f, 0.42f, 0.22f),
-                fireInnerMaterial,
-                true);
-            CreateFireOrb(
-                cluster.transform,
-                "Flame tip",
-                new Vector3(0.12f, 0.57f, 0f),
-                new Vector3(0.17f, 0.36f, 0.17f),
-                fireOuterMaterial,
-                true);
-            CreateFireOrb(
-                cluster.transform,
-                "Smoke",
-                new Vector3(0f, 0.9f, 0f),
-                new Vector3(0.48f, 0.38f, 0.48f),
-                smokeMaterial,
-                false);
-            GameObject fireLightObject = new GameObject("Fire glow");
-            fireLightObject.transform.SetParent(cluster.transform, false);
-            fireLightObject.transform.localPosition = new Vector3(0f, 0.42f, 0f);
-            Light fireLight = fireLightObject.AddComponent<Light>();
-            fireLight.type = LightType.Point;
-            fireLight.color = Color.white;
-            fireLight.intensity = fireFlickerSettings.baseIntensity;
-            fireLight.range = 3.5f;
-            fireLight.shadows = LightShadows.None;
-            fireLightObject.AddComponent<FireFlicker>().Configure(fireFlickerSettings);
-
-            cluster.SetActive(false);
-        }
 
         extinguisherSprayHandle = GameObject.Find("Extinguisher spray handle")?.transform;
         GameObject nozzle = new GameObject("Extinguisher powder nozzle");
@@ -824,121 +756,6 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         }
     }
 
-    private static void ConfigureEmission(Material material, Color color)
-    {
-        if (material.HasProperty("_EmissionColor"))
-        {
-            material.SetColor("_EmissionColor", color);
-            material.EnableKeyword("_EMISSION");
-        }
-    }
-
-    private void CreateFireOrb(
-        Transform parent,
-        string objectName,
-        Vector3 localPosition,
-        Vector3 localScale,
-        Material material,
-        bool animate)
-    {
-        GameObject visual;
-        if (animate)
-        {
-            visual = new GameObject(objectName);
-            visual.AddComponent<MeshFilter>().sharedMesh = fireFlameMesh;
-        }
-        else
-        {
-            visual = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Object.Destroy(visual.GetComponent<Collider>());
-        }
-
-        visual.name = objectName;
-        visual.transform.SetParent(parent, false);
-        visual.transform.localPosition = localPosition;
-        visual.transform.localScale = localScale;
-        MeshRenderer renderer = visual.GetComponent<MeshRenderer>();
-        if (renderer == null)
-        {
-            renderer = visual.AddComponent<MeshRenderer>();
-        }
-
-        renderer.sharedMaterial = material;
-        if (animate)
-        {
-            fireFlames.Add(visual.transform);
-            fireFlameBaseScales.Add(localScale);
-        }
-    }
-
-    private static Mesh CreateFireFlameMesh()
-    {
-        const int radialSegments = 12;
-        float[] heights = { 0f, 0.14f, 0.36f, 0.61f, 0.84f, 1f };
-        float[] radii = { 0.28f, 0.42f, 0.37f, 0.27f, 0.15f, 0.055f };
-        float[] centerX = { 0f, -0.02f, 0.015f, 0.07f, 0.06f, 0.11f };
-        float[] centerZ = { 0f, 0.01f, -0.015f, 0.025f, 0.01f, 0.025f };
-        List<Vector3> vertices = new List<Vector3>(heights.Length * radialSegments + 2);
-        List<int> triangles = new List<int>(heights.Length * radialSegments * 6);
-
-        for (int ring = 0; ring < heights.Length; ring++)
-        {
-            for (int segment = 0; segment < radialSegments; segment++)
-            {
-                float angle = segment * Mathf.PI * 2f / radialSegments;
-                vertices.Add(new Vector3(
-                    centerX[ring] + Mathf.Cos(angle) * radii[ring],
-                    heights[ring],
-                    centerZ[ring] + Mathf.Sin(angle) * radii[ring]));
-            }
-        }
-
-        int bottomCenter = vertices.Count;
-        vertices.Add(Vector3.zero);
-        int tip = vertices.Count;
-        vertices.Add(new Vector3(0.16f, 1.16f, 0.04f));
-
-        for (int ring = 0; ring < heights.Length - 1; ring++)
-        {
-            int lowerRing = ring * radialSegments;
-            int upperRing = (ring + 1) * radialSegments;
-            for (int segment = 0; segment < radialSegments; segment++)
-            {
-                int next = (segment + 1) % radialSegments;
-                int lower = lowerRing + segment;
-                int lowerNext = lowerRing + next;
-                int upper = upperRing + segment;
-                int upperNext = upperRing + next;
-                triangles.Add(lower);
-                triangles.Add(upper);
-                triangles.Add(upperNext);
-                triangles.Add(lower);
-                triangles.Add(upperNext);
-                triangles.Add(lowerNext);
-            }
-        }
-
-        int topRing = (heights.Length - 1) * radialSegments;
-        for (int segment = 0; segment < radialSegments; segment++)
-        {
-            int next = (segment + 1) % radialSegments;
-            triangles.Add(topRing + segment);
-            triangles.Add(tip);
-            triangles.Add(topRing + next);
-            triangles.Add(bottomCenter);
-            triangles.Add(segment);
-            triangles.Add((segment + 1) % radialSegments);
-        }
-
-        Mesh mesh = new Mesh();
-        mesh.name = "Tapered flame";
-        mesh.SetVertices(vertices);
-        mesh.SetTriangles(triangles, 0);
-        mesh.RecalculateNormals();
-        mesh.RecalculateBounds();
-        return mesh;
-    }
-
     public void UpdateFireExtinguisherSpray(
         QuestGrabbable extinguisher,
         Transform aim,
@@ -989,7 +806,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     {
         Transform bestTarget = null;
         float bestAlignment = 0.86f;
-        for (int i = 0; i < fireVisuals.Length; i++)
+        for (int i = 0; i < fireVisuals.Count; i++)
         {
             if (!fireVisuals[i].activeSelf)
             {
@@ -1016,30 +833,16 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
     private void UpdateFire()
     {
-        if (!isFireActive && !roomBurnedOut)
-        {
-            return;
-        }
-
-        for (int i = 0; i < fireFlames.Count; i++)
-        {
-            float flicker = 0.86f + Mathf.Sin(Time.time * 12f + i * 1.7f) * 0.14f;
-            fireFlames[i].localScale = fireFlameBaseScales[i] * flicker;
-        }
-
         if (!isFireActive)
         {
             return;
         }
 
         float elapsed = Time.time - fireStartedAt;
-        for (int i = 1; i < fireVisuals.Length; i++)
+        if (fireVisuals.Count < MaximumFireInstances && Time.time >= nextFireSpreadAt)
         {
-            float spreadAt = (FireBurnoutDuration - 5f) * i / (fireVisuals.Length - 1f);
-            if (elapsed >= spreadAt && !fireVisuals[i].activeSelf)
-            {
-                fireVisuals[i].SetActive(true);
-            }
+            nextFireSpreadAt = Time.time + FireSpreadInterval;
+            TrySpreadFire();
         }
 
         if (fireAlertLabel != null)
@@ -1067,7 +870,18 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         extinguisherProgress = 0f;
         lastFireAlertSecond = -1;
         heaterGlowMaterial.color = new Color32(190, 32, 13, 255);
-        fireVisuals[0].SetActive(true);
+        ignitedColliderIds.Clear();
+        Collider potCollider = pot != null ? pot.GetComponent<Collider>() : null;
+        if (potCollider != null)
+        {
+            ignitedColliderIds.Add(GetFireTargetId(potCollider));
+        }
+
+        Vector3 firePosition = pot != null
+            ? pot.position + Vector3.up * 0.12f
+            : HeatingPosition + Vector3.up * 0.2f;
+        CreateFireInstance(firePosition, Vector3.up);
+        nextFireSpreadAt = Time.time + FireSpreadInterval;
         if (instructionLabel != null)
         {
             instructionLabel.text = "加熱しすぎで火災が発生した！";
@@ -1081,11 +895,13 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         isFireActive = false;
         extinguisherProgress = 0f;
         SetExtinguisherSpray(false, Vector3.zero);
-        for (int i = 0; i < fireVisuals.Length; i++)
+        for (int i = 0; i < fireVisuals.Count; i++)
         {
-            fireVisuals[i].SetActive(false);
+            Object.Destroy(fireVisuals[i]);
         }
 
+        fireVisuals.Clear();
+        ignitedColliderIds.Clear();
         heaterGlowMaterial.color = new Color32(88, 52, 43, 255);
         fireAlertGroup.gameObject.SetActive(false);
         RefreshInstruction();
@@ -1096,11 +912,6 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         isFireActive = false;
         roomBurnedOut = true;
         SetExtinguisherSpray(false, Vector3.zero);
-        for (int i = 0; i < fireVisuals.Length; i++)
-        {
-            fireVisuals[i].SetActive(true);
-        }
-
         Renderer[] roomRenderers = labRoot.GetComponentsInChildren<Renderer>(true);
         MaterialPropertyBlock burnedBlock = new MaterialPropertyBlock();
         Color burnedColor = new Color32(47, 33, 29, 255);
@@ -1119,6 +930,101 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
         fireAlertGroup.gameObject.SetActive(false);
         fireFailureOverlay.SetActive(true);
+    }
+
+    private void TrySpreadFire()
+    {
+        GameObject source = fireVisuals[Random.Range(0, fireVisuals.Count)];
+        Vector3 sourcePosition = source.transform.position;
+        int colliderCount = Physics.OverlapSphereNonAlloc(
+            sourcePosition,
+            FireSpreadRadius,
+            spreadColliderBuffer,
+            Physics.AllLayers,
+            QueryTriggerInteraction.Ignore);
+
+        Collider selectedCollider = null;
+        Vector3 selectedPoint = Vector3.zero;
+        Vector3 selectedNormal = Vector3.up;
+        int eligibleCount = 0;
+        for (int i = 0; i < colliderCount; i++)
+        {
+            Collider candidate = spreadColliderBuffer[i];
+            spreadColliderBuffer[i] = null;
+            if (candidate == null
+                || candidate.isTrigger
+                || !candidate.enabled
+                || !candidate.transform.IsChildOf(labRoot)
+                || candidate.transform.IsChildOf(fireVisualRoot))
+            {
+                continue;
+            }
+
+            int targetId = GetFireTargetId(candidate);
+            if (ignitedColliderIds.Contains(targetId))
+            {
+                continue;
+            }
+
+            Vector3 point = candidate.ClosestPoint(sourcePosition);
+            Vector3 offset = sourcePosition - point;
+            if (offset.sqrMagnitude < 0.04f || offset.sqrMagnitude > FireSpreadRadius * FireSpreadRadius)
+            {
+                continue;
+            }
+
+            Vector3 normal = offset.normalized;
+            Vector3 spawnPosition = point + normal * 0.04f;
+            bool duplicatePosition = false;
+            for (int fireIndex = 0; fireIndex < fireVisuals.Count; fireIndex++)
+            {
+                if ((fireVisuals[fireIndex].transform.position - spawnPosition).sqrMagnitude < 0.36f)
+                {
+                    duplicatePosition = true;
+                    break;
+                }
+            }
+
+            if (duplicatePosition)
+            {
+                continue;
+            }
+
+            eligibleCount++;
+            if (Random.Range(0, eligibleCount) == 0)
+            {
+                selectedCollider = candidate;
+                selectedPoint = spawnPosition;
+                selectedNormal = normal;
+            }
+        }
+
+        if (selectedCollider == null)
+        {
+            return;
+        }
+
+        ignitedColliderIds.Add(GetFireTargetId(selectedCollider));
+        CreateFireInstance(selectedPoint, selectedNormal);
+    }
+
+    private void CreateFireInstance(Vector3 position, Vector3 surfaceNormal)
+    {
+        GameObject fire = new GameObject("Spread fire " + (fireVisuals.Count + 1));
+        fire.transform.SetParent(fireVisualRoot, true);
+        fire.transform.SetPositionAndRotation(
+            position,
+            Quaternion.FromToRotation(Vector3.up, surfaceNormal));
+        FlameParticleEffect effect = fire.AddComponent<FlameParticleEffect>();
+        effect.ConfigureEffect(1.2f, true, 5f, fireFlickerSettings);
+        fireVisuals.Add(fire);
+    }
+
+    private static int GetFireTargetId(Collider target)
+    {
+        return target.attachedRigidbody != null
+            ? target.attachedRigidbody.gameObject.GetInstanceID()
+            : target.gameObject.GetInstanceID();
     }
 
     private void PickUp(Transform item, Transform hand)
