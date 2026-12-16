@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
@@ -14,10 +13,6 @@ public sealed class QuestPlayerController : MonoBehaviour
 {
     private static readonly string[] GrabbableItemNames =
     {
-        "Graduated beaker",
-        "Round flask",
-        "Amber sample bottle",
-        "Test tube",
         "Fire extinguisher"
     };
 
@@ -26,7 +21,6 @@ public sealed class QuestPlayerController : MonoBehaviour
     private const float MinimumDesktopLookSensitivity = 0.5f;
     private const float MaximumDesktopLookSensitivity = 8f;
     private const float PauseMenuDistance = 1.5f;
-    private const float XrDebugToggleHoldDuration = 1.2f;
 
     [SerializeField] private Camera playerCamera;
     [SerializeField] private Transform cameraOffset;
@@ -41,6 +35,7 @@ public sealed class QuestPlayerController : MonoBehaviour
     [SerializeField] private float interactionDistance = 3f;
     [SerializeField] private float desktopLookSensitivity = DefaultDesktopLookSensitivity;
     [SerializeField] private float grabRadius = 0.28f;
+    [SerializeField] private FireFlickerSettings fireFlickerSettings = new FireFlickerSettings();
 
     private CharacterController characterController;
     private TrackedPoseDriver trackedPoseDriver;
@@ -49,6 +44,8 @@ public sealed class QuestPlayerController : MonoBehaviour
     private InputDevice rightController;
     private readonly List<InputDevice> controllerDevices = new List<InputDevice>();
     private readonly List<XRNodeState> trackedNodeStates = new List<XRNodeState>();
+    private readonly List<Renderer> pauseMenuHiddenHandRenderers = new List<Renderer>();
+    private readonly List<bool> pauseMenuHandRendererStates = new List<bool>();
     private Vector3 leftShoulder;
     private Vector3 rightShoulder;
     private Vector3 firstPersonCameraOffset;
@@ -74,6 +71,7 @@ public sealed class QuestPlayerController : MonoBehaviour
     private KeyCode moveLeftKey = KeyCode.A;
     private KeyCode moveRightKey = KeyCode.D;
     private KeyCode grabKey = KeyCode.E;
+    private KeyCode releaseKey = KeyCode.R;
     private KeyCode extinguisherKey = KeyCode.F;
     private bool pauseMenuOpen;
     private bool pauseButtonWasPressed;
@@ -85,21 +83,15 @@ public sealed class QuestPlayerController : MonoBehaviour
     private Canvas pauseMenuCanvas;
     private GameObject pauseMainPanel;
     private GameObject pauseSettingsPanel;
+    private GameObject desktopCrosshair;
     private GraphicRaycaster pauseMenuRaycaster;
-    private readonly Text[] keyBindingLabels = new Text[6];
+    private string desktopQuestControlsHint;
+    private readonly Text[] keyBindingLabels = new Text[7];
     private Button questLayoutButton;
     private Text settingsStatusLabel;
     private Text pickupNotificationLabel;
     private CanvasGroup pickupNotificationCanvasGroup;
     private float pickupNotificationHideAt;
-    private Canvas xrDebugCanvas;
-    private Text xrDebugLabel;
-    private bool xrDebugModeEnabled;
-    private bool xrDebugToggleLatched;
-    private float xrDebugToggleHeldFor;
-    private float nextXrDebugRefreshAt;
-    private float nextXrDebugLogAt;
-    private readonly StringBuilder xrDebugText = new StringBuilder(768);
 
     private void Awake()
     {
@@ -124,6 +116,10 @@ public sealed class QuestPlayerController : MonoBehaviour
         Application.onBeforeRender -= KeepCameraInsideCharacterController;
         SetDesktopCursorLocked(false);
         SetPauseMenuVisible(false);
+        if (desktopCrosshair != null)
+        {
+            desktopCrosshair.SetActive(false);
+        }
     }
 
     private void Start()
@@ -146,7 +142,7 @@ public sealed class QuestPlayerController : MonoBehaviour
         LoadControlSettings();
         CreatePickupNotification();
         CreatePauseMenu();
-        CreateXrDebugOverlay();
+        CreateDesktopCrosshair();
         RegisterSceneGrabbables();
         caramelCandyTutorial = GetComponent<CaramelCandyTutorial>();
         if (caramelCandyTutorial == null)
@@ -154,13 +150,12 @@ public sealed class QuestPlayerController : MonoBehaviour
             caramelCandyTutorial = gameObject.AddComponent<CaramelCandyTutorial>();
         }
 
-        caramelCandyTutorial.Initialize(playerCamera);
+        caramelCandyTutorial.Initialize(playerCamera, fireFlickerSettings);
     }
 
     private void Update()
     {
         UpdatePickupNotification();
-        UpdateXrDebugOverlay();
         bool pauseMenuWasOpen = pauseMenuOpen;
 
         if (isDesktopMode)
@@ -174,8 +169,6 @@ public sealed class QuestPlayerController : MonoBehaviour
         {
             UpdatePauseButton();
         }
-
-        UpdateDebugModeToggle();
 
         if (pauseMenuOpen)
         {
@@ -204,7 +197,7 @@ public sealed class QuestPlayerController : MonoBehaviour
 
         if (isDesktopMode)
         {
-            SetDesktopCursorLocked(Input.GetMouseButton(1));
+            SetDesktopCursorLocked(true);
             UpdateDesktopLook();
             UpdateDesktopHands();
             UpdateHandVelocity(leftHand, ref previousLeftHandPosition, ref leftHandVelocity);
@@ -220,7 +213,7 @@ public sealed class QuestPlayerController : MonoBehaviour
             {
                 Ray mouseRay = playerCamera.ScreenPointToRay(Input.mousePosition);
                 QuestGrabbable interactedObject = TryInteract(mouseRay, leftHand);
-                if (interactedObject == null)
+                if (interactedObject == null && !HasHeldObject)
                 {
                     interactedObject = TryGrabFromRay(mouseRay, leftHand);
                 }
@@ -229,24 +222,25 @@ public sealed class QuestPlayerController : MonoBehaviour
                 {
                     leftHeldObject = interactedObject;
                 }
-                else if (leftHeldObject != null
-                    && !Input.GetKey(KeyCode.E)
-                    && ShouldReleaseHeldObjectOnDesktopClick(mouseRay))
-                {
-                    ReleaseHeldObject(ref leftHeldObject, leftHandVelocity);
-                }
             }
 
-            if (leftHeldObject == null && Input.GetKeyDown(grabKey) && playerCamera != null)
+            if (!HasHeldObject && Input.GetKeyDown(grabKey) && playerCamera != null)
             {
                 leftHeldObject = TryGrabFromRay(
                     new Ray(playerCamera.transform.position, playerCamera.transform.forward),
                     leftHand);
             }
 
-            if (Input.GetKeyUp(grabKey) && !Input.GetMouseButton(0))
+            if (Input.GetKeyDown(releaseKey))
             {
-                ReleaseHeldObject(ref leftHeldObject, leftHandVelocity);
+                if (leftHeldObject != null)
+                {
+                    ReleaseHeldObject(ref leftHeldObject);
+                }
+                else if (rightHeldObject != null)
+                {
+                    ReleaseHeldObject(ref rightHeldObject);
+                }
             }
 
             UpdateMovement(GetDesktopMovementInput(), Vector2.zero);
@@ -356,27 +350,11 @@ public sealed class QuestPlayerController : MonoBehaviour
 
     private void OnDeviceConnected(InputDevice device)
     {
-        if (Debug.isDebugBuild)
-        {
-            Debug.LogFormat(
-                "[XR Input Debug] Connected: {0}, characteristics={1}",
-                device.name,
-                device.characteristics);
-        }
-
         RefreshDevices();
     }
 
     private void OnDeviceDisconnected(InputDevice device)
     {
-        if (Debug.isDebugBuild)
-        {
-            Debug.LogFormat(
-                "[XR Input Debug] Disconnected: {0}, characteristics={1}",
-                device.name,
-                device.characteristics);
-        }
-
         leftController = default;
         rightController = default;
     }
@@ -385,6 +363,7 @@ public sealed class QuestPlayerController : MonoBehaviour
     {
         isDesktopMode = enabled;
         SetDesktopCursorLocked(false);
+        UpdateDesktopCrosshairVisibility();
         if (playerCamera == null)
         {
             return;
@@ -458,6 +437,16 @@ public sealed class QuestPlayerController : MonoBehaviour
         rebindingKey = null;
         pauseUiTriggerWasPressed = false;
         SetDesktopCursorLocked(false);
+        UpdateDesktopCrosshairVisibility();
+        if (visible)
+        {
+            HidePauseMenuHands();
+        }
+        else
+        {
+            RestorePauseMenuHands();
+        }
+
         if (pauseMenuCanvas != null)
         {
             pauseMenuCanvas.gameObject.SetActive(visible);
@@ -480,6 +469,93 @@ public sealed class QuestPlayerController : MonoBehaviour
             leftGripWasPressed = GetQuestPickupPressed(leftController);
             rightGripWasPressed = GetQuestPickupPressed(rightController);
         }
+    }
+
+    private void CreateDesktopCrosshair()
+    {
+        GameObject canvasObject = new GameObject(
+            "Desktop crosshair",
+            typeof(RectTransform),
+            typeof(Canvas),
+            typeof(CanvasScaler));
+        Canvas canvas = canvasObject.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 100;
+
+        CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        CreateCrosshairDot(canvasObject.transform, "Crosshair outline", 10f, Color.black);
+        CreateCrosshairDot(canvasObject.transform, "Crosshair dot", 4f, Color.white);
+        desktopCrosshair = canvasObject;
+        UpdateDesktopCrosshairVisibility();
+    }
+
+    private static void CreateCrosshairDot(Transform parent, string objectName, float size, Color color)
+    {
+        GameObject dot = new GameObject(
+            objectName,
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(Image));
+        RectTransform rect = dot.GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = new Vector2(size, size);
+        Image image = dot.GetComponent<Image>();
+        image.color = color;
+        image.raycastTarget = false;
+    }
+
+    private void UpdateDesktopCrosshairVisibility()
+    {
+        if (desktopCrosshair != null)
+        {
+            desktopCrosshair.SetActive(isDesktopMode && !pauseMenuOpen);
+        }
+    }
+
+    private void HidePauseMenuHands()
+    {
+        pauseMenuHiddenHandRenderers.Clear();
+        pauseMenuHandRendererStates.Clear();
+        CacheAndHideHandRenderers(leftHand);
+        CacheAndHideHandRenderers(rightHand);
+    }
+
+    private void CacheAndHideHandRenderers(Transform hand)
+    {
+        if (hand == null)
+        {
+            return;
+        }
+
+        Renderer[] renderers = hand.GetComponentsInChildren<Renderer>(true);
+        foreach (Renderer handRenderer in renderers)
+        {
+            pauseMenuHiddenHandRenderers.Add(handRenderer);
+            pauseMenuHandRendererStates.Add(handRenderer.enabled);
+            handRenderer.enabled = false;
+        }
+    }
+
+    private void RestorePauseMenuHands()
+    {
+        for (int i = 0; i < pauseMenuHiddenHandRenderers.Count; i++)
+        {
+            Renderer handRenderer = pauseMenuHiddenHandRenderers[i];
+            if (handRenderer != null)
+            {
+                handRenderer.enabled = pauseMenuHandRendererStates[i];
+            }
+        }
+
+        pauseMenuHiddenHandRenderers.Clear();
+        pauseMenuHandRendererStates.Clear();
     }
 
     private void ShowPauseMainPanel()
@@ -617,6 +693,7 @@ public sealed class QuestPlayerController : MonoBehaviour
         moveLeftKey = LoadKeyBinding("QuestPlayer.MoveLeft", KeyCode.A);
         moveRightKey = LoadKeyBinding("QuestPlayer.MoveRight", KeyCode.D);
         grabKey = LoadKeyBinding("QuestPlayer.Grab", KeyCode.E);
+        releaseKey = LoadKeyBinding("QuestPlayer.Release", KeyCode.R);
         extinguisherKey = LoadKeyBinding("QuestPlayer.Extinguisher", KeyCode.F);
     }
 
@@ -624,11 +701,17 @@ public sealed class QuestPlayerController : MonoBehaviour
 
     public string GetDesktopQuestControlsHint()
     {
-        return "・" + moveForwardKey + "/" + moveLeftKey + "/" + moveBackwardKey
-            + "/" + moveRightKey + "キー:移動 / 右マウスボタン＋マウス:視点操作\n"
-            + "・左クリック:操作・取得 / 空き場所をクリック:アイテムを置く\n"
-            + "・" + grabKey + "長押し:正面のアイテムを持つ・離す / "
-            + extinguisherKey + "長押し:消火";
+        if (desktopQuestControlsHint == null)
+        {
+            desktopQuestControlsHint = "・" + moveForwardKey + "/" + moveLeftKey + "/" + moveBackwardKey
+                + "/" + moveRightKey + "キー:移動 / マウス移動:視点操作\n"
+                + "・左クリック:対象操作・取得 / " + grabKey + ":正面のアイテムを取得 / "
+                + releaseKey + ":持っているアイテムを置く\n"
+                + "・同時に持てるアイテムは1個まで / "
+                + extinguisherKey + "長押し:消火";
+        }
+
+        return desktopQuestControlsHint;
     }
 
     private static KeyCode LoadKeyBinding(string preference, KeyCode defaultKey)
@@ -647,6 +730,7 @@ public sealed class QuestPlayerController : MonoBehaviour
         PlayerPrefs.SetInt("QuestPlayer.MoveLeft", (int)moveLeftKey);
         PlayerPrefs.SetInt("QuestPlayer.MoveRight", (int)moveRightKey);
         PlayerPrefs.SetInt("QuestPlayer.Grab", (int)grabKey);
+        PlayerPrefs.SetInt("QuestPlayer.Release", (int)releaseKey);
         PlayerPrefs.SetInt("QuestPlayer.Extinguisher", (int)extinguisherKey);
         PlayerPrefs.Save();
     }
@@ -799,18 +883,19 @@ public sealed class QuestPlayerController : MonoBehaviour
             "後退",
             "左移動",
             "右移動",
-            "取得 / 解放",
+            "アイテム取得",
+            "アイテムを置く",
             "消火操作"
         };
         for (int i = 0; i < bindingNames.Length; i++)
         {
-            float rowY = 112f - i * 65f;
+            float rowY = 112f - i * 52f;
             CreateMenuLabel(
                 pauseSettingsPanel.transform,
                 bindingNames[i] + " label",
                 bindingNames[i],
                 new Vector2(-260f, rowY),
-                new Vector2(340f, 54f),
+                new Vector2(340f, 48f),
                 24,
                 FontStyle.Normal);
             int bindingIndex = i;
@@ -819,7 +904,7 @@ public sealed class QuestPlayerController : MonoBehaviour
                 bindingNames[i] + " binding button",
                 string.Empty,
                 new Vector2(180f, rowY),
-                new Vector2(300f, 58f),
+                new Vector2(300f, 48f),
                 () => BeginKeyRebind(bindingIndex));
             keyBindingLabels[i] = bindingButton.GetComponentInChildren<Text>();
         }
@@ -1103,6 +1188,7 @@ public sealed class QuestPlayerController : MonoBehaviour
             moveLeftKey,
             moveRightKey,
             grabKey,
+            releaseKey,
             extinguisherKey
         };
         for (int i = 0; i < bindings.Length; i++)
@@ -1136,9 +1222,14 @@ public sealed class QuestPlayerController : MonoBehaviour
                 grabKey = key;
                 break;
             case 5:
+                releaseKey = key;
+                break;
+            case 6:
                 extinguisherKey = key;
                 break;
         }
+
+        desktopQuestControlsHint = null;
     }
 
     private void UpdateKeyBindingLabels()
@@ -1150,6 +1241,7 @@ public sealed class QuestPlayerController : MonoBehaviour
             moveLeftKey,
             moveRightKey,
             grabKey,
+            releaseKey,
             extinguisherKey
         };
         for (int i = 0; i < keyBindingLabels.Length; i++)
@@ -1195,7 +1287,7 @@ public sealed class QuestPlayerController : MonoBehaviour
 
     private void UpdateDesktopLook()
     {
-        if (playerCamera == null || !Input.GetMouseButton(1))
+        if (playerCamera == null)
         {
             return;
         }
@@ -1275,11 +1367,6 @@ public sealed class QuestPlayerController : MonoBehaviour
         if (upperArm == null || forearm == null)
         {
             return true;
-        }
-
-        if (upperArm == null || forearm == null)
-        {
-            return;
         }
 
         Vector3 elbow = Vector3.Lerp(shoulder, handPosition, 0.54f) + new Vector3(0f, -0.035f, 0.08f);
@@ -1432,7 +1519,7 @@ public sealed class QuestPlayerController : MonoBehaviour
         }
         else if (!leftPickupPressed && leftGripWasPressed)
         {
-            ReleaseHeldObject(ref leftHeldObject, leftHandVelocity);
+            ReleaseHeldObject(ref leftHeldObject);
         }
 
         if (rightPickupPressed && !rightGripWasPressed)
@@ -1448,7 +1535,7 @@ public sealed class QuestPlayerController : MonoBehaviour
         }
         else if (!rightPickupPressed && rightGripWasPressed)
         {
-            ReleaseHeldObject(ref rightHeldObject, rightHandVelocity);
+            ReleaseHeldObject(ref rightHeldObject);
         }
 
         leftTriggerWasPressed = leftInteractionPressed;
@@ -1465,42 +1552,6 @@ public sealed class QuestPlayerController : MonoBehaviour
     private bool GetQuestPickupPressed(InputDevice device)
     {
         return swapQuestControls ? IsTriggerPressed(device) : IsGripPressed(device);
-    }
-
-    private void KeepCameraInsideCharacterController()
-    {
-        if (isThirdPerson || playerCamera == null || characterController == null)
-        {
-            return;
-        }
-
-        Vector3 cameraPosition = transform.InverseTransformPoint(playerCamera.transform.position);
-        Vector3 capsuleCenter = characterController.center;
-        float capsuleLineHalfLength = Mathf.Max(
-            0f,
-            characterController.height * 0.5f - characterController.radius);
-        float lineY = capsuleCenter.y + Mathf.Clamp(
-            cameraPosition.y - capsuleCenter.y,
-            -capsuleLineHalfLength,
-            capsuleLineHalfLength);
-        Vector3 closestPointOnCapsuleLine = new Vector3(
-            capsuleCenter.x,
-            lineY,
-            capsuleCenter.z);
-        Vector3 offsetFromCapsuleLine = cameraPosition - closestPointOnCapsuleLine;
-        float safeRadius = Mathf.Max(
-            0f,
-            characterController.radius - characterController.skinWidth);
-        float safeRadiusSquared = safeRadius * safeRadius;
-
-        if (offsetFromCapsuleLine.sqrMagnitude <= safeRadiusSquared)
-        {
-            return;
-        }
-
-        Vector3 safeCameraPosition =
-            closestPointOnCapsuleLine + offsetFromCapsuleLine.normalized * safeRadius;
-        playerCamera.transform.position = transform.TransformPoint(safeCameraPosition);
     }
 
     private void KeepCameraInsideCharacterController()
@@ -1591,6 +1642,11 @@ public sealed class QuestPlayerController : MonoBehaviour
             bool pickedUp = false;
             if (hand != null && grabbable != null)
             {
+                if (HasHeldObject && !grabbable.IsHeldBy(hand))
+                {
+                    return null;
+                }
+
                 if (!grabbable.IsHeld)
                 {
                     if (!grabbable.TryGrab(hand))
@@ -1632,7 +1688,7 @@ public sealed class QuestPlayerController : MonoBehaviour
 
     private QuestGrabbable TryGrabNearby(Transform hand)
     {
-        if (hand == null || !hand.gameObject.activeInHierarchy)
+        if (HasHeldObject || hand == null || !hand.gameObject.activeInHierarchy)
         {
             return null;
         }
@@ -1684,6 +1740,11 @@ public sealed class QuestPlayerController : MonoBehaviour
 
     private QuestGrabbable TryGrabFromRay(Ray ray, Transform hand)
     {
+        if (HasHeldObject)
+        {
+            return null;
+        }
+
         if (!Physics.Raycast(ray, out RaycastHit hit, interactionDistance))
         {
             return null;
@@ -1705,235 +1766,6 @@ public sealed class QuestPlayerController : MonoBehaviour
         }
 
         return grabbable;
-    }
-
-    private bool ShouldReleaseHeldObjectOnDesktopClick(Ray ray)
-    {
-        if (!Physics.Raycast(ray, out RaycastHit hit, interactionDistance))
-        {
-            return true;
-        }
-
-        return hit.collider.GetComponentInParent<QuestGrabbable>() == null
-            && hit.collider.GetComponentInParent<CaramelCandyQuestTarget>() == null
-            && hit.collider.GetComponentInParent<OperablePanel>() == null;
-    }
-
-    private void CreateXrDebugOverlay()
-    {
-        GameObject canvasObject = new GameObject(
-            "XR input debug HUD",
-            typeof(RectTransform),
-            typeof(Canvas),
-            typeof(CanvasScaler));
-        xrDebugCanvas = canvasObject.GetComponent<Canvas>();
-        xrDebugCanvas.renderMode = RenderMode.ScreenSpaceCamera;
-        xrDebugCanvas.worldCamera = playerCamera;
-        xrDebugCanvas.planeDistance = 0.75f;
-        xrDebugCanvas.sortingOrder = 200;
-
-        CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.matchWidthOrHeight = 0.5f;
-
-        GameObject panel = new GameObject(
-            "XR input debug background",
-            typeof(RectTransform),
-            typeof(CanvasRenderer),
-            typeof(Image));
-        RectTransform panelTransform = panel.GetComponent<RectTransform>();
-        panelTransform.SetParent(canvasObject.transform, false);
-        panelTransform.anchorMin = new Vector2(0f, 1f);
-        panelTransform.anchorMax = new Vector2(0f, 1f);
-        panelTransform.pivot = new Vector2(0f, 1f);
-        panelTransform.anchoredPosition = new Vector2(20f, -20f);
-        panelTransform.sizeDelta = new Vector2(960f, 460f);
-        Image background = panel.GetComponent<Image>();
-        background.color = new Color(0.015f, 0.025f, 0.035f, 0.88f);
-        background.raycastTarget = false;
-
-        GameObject labelObject = new GameObject(
-            "XR input debug text",
-            typeof(RectTransform),
-            typeof(CanvasRenderer),
-            typeof(Text));
-        RectTransform labelTransform = labelObject.GetComponent<RectTransform>();
-        labelTransform.SetParent(panelTransform, false);
-        labelTransform.anchorMin = Vector2.zero;
-        labelTransform.anchorMax = Vector2.one;
-        labelTransform.offsetMin = new Vector2(16f, 12f);
-        labelTransform.offsetMax = new Vector2(-16f, -12f);
-
-        xrDebugLabel = labelObject.GetComponent<Text>();
-        xrDebugLabel.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
-        xrDebugLabel.fontSize = 25;
-        xrDebugLabel.alignment = TextAnchor.UpperLeft;
-        xrDebugLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
-        xrDebugLabel.verticalOverflow = VerticalWrapMode.Overflow;
-        xrDebugLabel.color = Color.white;
-        xrDebugLabel.raycastTarget = false;
-        xrDebugModeEnabled = Debug.isDebugBuild;
-        xrDebugCanvas.gameObject.SetActive(xrDebugModeEnabled);
-    }
-
-    private void UpdateDebugModeToggle()
-    {
-        if (isDesktopMode)
-        {
-            if (Input.GetKeyDown(KeyCode.F8))
-            {
-                ToggleXrDebugMode();
-            }
-
-            return;
-        }
-
-        bool bothThumbsticksPressed = IsDeviceButtonPressed(
-                leftController, CommonUsages.primary2DAxisClick)
-            && IsDeviceButtonPressed(rightController, CommonUsages.primary2DAxisClick);
-        if (!bothThumbsticksPressed)
-        {
-            xrDebugToggleHeldFor = 0f;
-            xrDebugToggleLatched = false;
-            return;
-        }
-
-        if (xrDebugToggleLatched)
-        {
-            return;
-        }
-
-        xrDebugToggleHeldFor += Time.unscaledDeltaTime;
-        if (xrDebugToggleHeldFor >= XrDebugToggleHoldDuration)
-        {
-            xrDebugToggleLatched = true;
-            ToggleXrDebugMode();
-        }
-    }
-
-    private void ToggleXrDebugMode()
-    {
-        xrDebugModeEnabled = !xrDebugModeEnabled;
-        if (xrDebugCanvas == null)
-        {
-            return;
-        }
-
-        xrDebugCanvas.gameObject.SetActive(xrDebugModeEnabled);
-        if (xrDebugModeEnabled)
-        {
-            nextXrDebugRefreshAt = 0f;
-            nextXrDebugLogAt = 0f;
-        }
-    }
-
-    private void UpdateXrDebugOverlay()
-    {
-        if (!xrDebugModeEnabled || xrDebugLabel == null
-            || Time.unscaledTime < nextXrDebugRefreshAt)
-        {
-            return;
-        }
-
-        nextXrDebugRefreshAt = Time.unscaledTime + 0.25f;
-        if (!IsControllerDevice(leftController) || !IsControllerDevice(rightController))
-        {
-            RefreshDevices();
-        }
-
-        InputTracking.GetNodeStates(trackedNodeStates);
-        xrDebugText.Clear();
-        xrDebugText.AppendLine("XR INPUT DEBUG  (both stick clicks: toggle)");
-        xrDebugText.Append("Runtime: active=").Append(XRSettings.isDeviceActive)
-            .Append(" name=").AppendLine(XRSettings.loadedDeviceName);
-        xrDebugText.Append("Mode: desktop=").Append(isDesktopMode)
-            .Append(" controlsSwapped=").AppendLine(swapQuestControls.ToString());
-        AppendControllerDebugStatus("Left", leftController);
-        AppendControllerDebugStatus("Right", rightController);
-        AppendTrackedNodeDebugStatus("Left node", XRNode.LeftHand);
-        AppendTrackedNodeDebugStatus("Right node", XRNode.RightHand);
-        xrDebugText.Append("Hands visible: left=")
-            .Append(leftHand != null && leftHand.gameObject.activeInHierarchy)
-            .Append(" right=")
-            .AppendLine((rightHand != null && rightHand.gameObject.activeInHierarchy).ToString());
-        AppendHandCameraDebugStatus("Left hand camera", leftHand);
-        AppendHandCameraDebugStatus("Right hand camera", rightHand);
-
-        string status = xrDebugText.ToString();
-        xrDebugLabel.text = status;
-        if (Time.unscaledTime >= nextXrDebugLogAt)
-        {
-            nextXrDebugLogAt = Time.unscaledTime + 3f;
-            Debug.Log("[XR Input Debug]\n" + status);
-        }
-    }
-
-    private void AppendControllerDebugStatus(string side, InputDevice device)
-    {
-        xrDebugText.Append(side).Append(": ");
-        if (!device.isValid)
-        {
-            xrDebugText.AppendLine("not detected");
-            return;
-        }
-
-        bool hasTrigger = device.TryGetFeatureValue(CommonUsages.trigger, out float trigger);
-        bool hasGrip = device.TryGetFeatureValue(CommonUsages.grip, out float grip);
-        bool hasAxis = device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 axis);
-        bool hasPosition = device.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position);
-        bool hasRotation = device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation);
-        xrDebugText.Append("detected name=").Append(device.name)
-            .Append(" chars=").Append(device.characteristics)
-            .Append(" trigger=").Append(hasTrigger ? trigger.ToString("F2") : "n/a")
-            .Append(" grip=").Append(hasGrip ? grip.ToString("F2") : "n/a")
-            .Append(" axis=").Append(hasAxis ? axis.ToString("F2") : "n/a")
-            .Append(" pose=").Append(hasPosition && hasRotation)
-                .Append(" pos=").Append(hasPosition ? position.ToString("F2") : "n/a")
-                .Append(" rot=").AppendLine(hasRotation ? rotation.eulerAngles.ToString("F0") : "n/a");
-    }
-
-    private void AppendTrackedNodeDebugStatus(string label, XRNode node)
-    {
-        foreach (XRNodeState nodeState in trackedNodeStates)
-        {
-            if (nodeState.nodeType != node)
-            {
-                continue;
-            }
-
-            bool hasPosition = nodeState.TryGetPosition(out Vector3 position);
-            bool hasRotation = nodeState.TryGetRotation(out Quaternion rotation);
-            xrDebugText.Append(label)
-                .Append(": tracked=").Append(nodeState.tracked)
-                .Append(" position=").Append(hasPosition ? position.ToString("F2") : "n/a")
-                .Append(" rotation=").AppendLine(hasRotation ? rotation.eulerAngles.ToString("F0") : "n/a");
-            return;
-        }
-
-        xrDebugText.Append(label).AppendLine(": unavailable");
-    }
-
-    private void AppendHandCameraDebugStatus(string label, Transform hand)
-    {
-        if (playerCamera == null || hand == null)
-        {
-            xrDebugText.Append(label).AppendLine(": unavailable");
-            return;
-        }
-
-        Vector3 viewportPosition = playerCamera.WorldToViewportPoint(hand.position);
-        bool inViewport = viewportPosition.z > 0f
-            && viewportPosition.x >= 0f && viewportPosition.x <= 1f
-            && viewportPosition.y >= 0f && viewportPosition.y <= 1f;
-        bool withinClipPlanes = viewportPosition.z >= playerCamera.nearClipPlane
-            && viewportPosition.z <= playerCamera.farClipPlane;
-        float distanceFromNearClip = viewportPosition.z - playerCamera.nearClipPlane;
-        xrDebugText.Append(label)
-            .Append(": viewport(x,y,z)=").Append(viewportPosition.ToString("F2"))
-            .Append(" inViewport=").Append(inViewport)
-            .Append(" withinClip=").Append(withinClipPlanes)
-            .Append(" nearGap=").AppendLine(distanceFromNearClip.ToString("F2"));
     }
 
     private void CreatePickupNotification()
@@ -2038,14 +1870,6 @@ public sealed class QuestPlayerController : MonoBehaviour
                 return "水差し";
             case "Sugar and water pot":
                 return "鍋";
-            case "Graduated beaker":
-                return "メスシリンダー";
-            case "Round flask":
-                return "丸底フラスコ";
-            case "Amber sample bottle":
-                return "褐色試薬瓶";
-            case "Test tube":
-                return "試験管";
             case "Fire extinguisher":
                 return "消火器";
             default:
@@ -2053,14 +1877,68 @@ public sealed class QuestPlayerController : MonoBehaviour
         }
     }
 
-    private static void ReleaseHeldObject(ref QuestGrabbable heldObject, Vector3 handVelocity)
+    private void ReleaseHeldObject(ref QuestGrabbable heldObject)
     {
-        if (heldObject != null)
+        if (heldObject == null)
         {
-            heldObject.Release(handVelocity);
-            heldObject = null;
+            return;
         }
+
+        heldObject.transform.position = GetViewPlacementPosition(heldObject);
+        heldObject.Release(Vector3.zero);
+        heldObject = null;
     }
+
+    private Vector3 GetViewPlacementPosition(QuestGrabbable heldObject)
+    {
+        Transform view = playerCamera != null ? playerCamera.transform : transform;
+        Ray viewRay = new Ray(view.position, view.forward);
+        RaycastHit[] hits = Physics.RaycastAll(
+            viewRay,
+            interactionDistance,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore);
+
+        RaycastHit nearestHit = default;
+        bool foundSurface = false;
+        foreach (RaycastHit hit in hits)
+        {
+            Transform hitTransform = hit.collider.transform;
+            if (hitTransform == heldObject.transform
+                || hitTransform.IsChildOf(heldObject.transform)
+                || hitTransform == transform
+                || hitTransform.IsChildOf(transform))
+            {
+                continue;
+            }
+
+            if (!foundSurface || hit.distance < nearestHit.distance)
+            {
+                nearestHit = hit;
+                foundSurface = true;
+            }
+        }
+
+        if (!foundSurface)
+        {
+            return viewRay.GetPoint(1.25f);
+        }
+
+        Collider itemCollider = heldObject.GetComponent<Collider>();
+        if (itemCollider == null)
+        {
+            return nearestHit.point;
+        }
+
+        Vector3 extents = itemCollider.bounds.extents;
+        Vector3 normal = nearestHit.normal;
+        float surfaceOffset = Mathf.Abs(normal.x) * extents.x
+            + Mathf.Abs(normal.y) * extents.y
+            + Mathf.Abs(normal.z) * extents.z;
+        return nearestHit.point + normal * surfaceOffset;
+    }
+
+    private bool HasHeldObject => leftHeldObject != null || rightHeldObject != null;
 
     private static bool IsFireExtinguisher(QuestGrabbable grabbable)
     {
@@ -2089,27 +1967,40 @@ public sealed class QuestPlayerController : MonoBehaviour
         Transform[] sceneTransforms = FindObjectsOfType<Transform>();
         foreach (Transform item in sceneTransforms)
         {
-            if (Array.IndexOf(GrabbableItemNames, item.name) < 0
-                || item.GetComponent<QuestGrabbable>() != null)
+            QuestGrabbable grabbable = item.GetComponent<QuestGrabbable>();
+            bool isAllowedGrabbable = Array.IndexOf(GrabbableItemNames, item.name) >= 0;
+            if (!isAllowedGrabbable)
+            {
+                if (grabbable != null
+                    && item.GetComponent<CaramelCandyQuestTarget>() == null)
+                {
+                    Rigidbody body = item.GetComponent<Rigidbody>();
+                    if (body != null)
+                    {
+                        body.velocity = Vector3.zero;
+                        body.angularVelocity = Vector3.zero;
+                        body.useGravity = false;
+                        body.isKinematic = true;
+                    }
+
+                    UnityEngine.Object.Destroy(grabbable);
+                }
+
+                continue;
+            }
+
+            if (grabbable != null)
             {
                 continue;
             }
 
             if (item.GetComponent<Collider>() == null)
             {
-                if (item.name == "Ladle")
-                {
-                    item.gameObject.AddComponent<BoxCollider>().size =
-                        new Vector3(0.18f, 0.45f, 0.18f);
-                }
-                else
-                {
-                    item.gameObject.AddComponent<CapsuleCollider>();
-                }
+                item.gameObject.AddComponent<CapsuleCollider>();
             }
 
-            QuestGrabbable grabbable = item.gameObject.AddComponent<QuestGrabbable>();
-            grabbable.Configure(item.name == "Fire extinguisher" ? 0.8f : 0.25f);
+            grabbable = item.gameObject.AddComponent<QuestGrabbable>();
+            grabbable.Configure(0.8f);
         }
     }
 

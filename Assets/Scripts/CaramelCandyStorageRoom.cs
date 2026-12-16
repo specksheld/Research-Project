@@ -3,8 +3,9 @@ using UnityEngine;
 
 public static class CaramelCandyStorageRoom
 {
-    private const float DoorCenterZ = 1.2f;
-    private const float DoorWidth = 1.15f;
+    private const string ConnectingDoorName = "Storage room door";
+    private const float PassageCenterZ = 1.2f;
+    private const float PassageWidth = 1.15f;
     private const float WallHeight = 3.4f;
     private const float StorageCenterX = 9.4f;
     private const float StorageCenterZ = 1.2f;
@@ -23,6 +24,8 @@ public static class CaramelCandyStorageRoom
         Transform existingRoom = labRoot.Find("Caramel Candy Material Store");
         if (existingRoom != null)
         {
+            RemoveConnectingDoor(existingRoom);
+
             if (existingRoom.Find("Preparation worktop") == null)
             {
                 BuildPreparationBench(existingRoom, shelfMaterial, trimMaterial);
@@ -118,57 +121,51 @@ public static class CaramelCandyStorageRoom
     {
         const float sideWallX = 6f;
         const float halfWallLength = 4.5f;
-        float doorStart = DoorCenterZ - DoorWidth * 0.5f;
-        float doorEnd = DoorCenterZ + DoorWidth * 0.5f;
+        float passageStart = PassageCenterZ - PassageWidth * 0.5f;
+        float passageEnd = PassageCenterZ + PassageWidth * 0.5f;
 
         CreateBox(
             "Storage passage wall front section",
             parent,
-            new Vector3(sideWallX, WallHeight * 0.5f, (-halfWallLength + doorStart) * 0.5f),
-            new Vector3(0.18f, WallHeight, doorStart + halfWallLength),
+            new Vector3(sideWallX, WallHeight * 0.5f, (-halfWallLength + passageStart) * 0.5f),
+            new Vector3(0.18f, WallHeight, passageStart + halfWallLength),
             wallMaterial);
         CreateBox(
             "Storage passage wall back section",
             parent,
-            new Vector3(sideWallX, WallHeight * 0.5f, (doorEnd + halfWallLength) * 0.5f),
-            new Vector3(0.18f, WallHeight, halfWallLength - doorEnd),
+            new Vector3(sideWallX, WallHeight * 0.5f, (passageEnd + halfWallLength) * 0.5f),
+            new Vector3(0.18f, WallHeight, halfWallLength - passageEnd),
             wallMaterial);
         CreateBox(
-            "Storage passage door header",
+            "Storage passage header",
             parent,
-            new Vector3(sideWallX, (WallHeight + 2.15f) * 0.5f, DoorCenterZ),
-            new Vector3(0.18f, WallHeight - 2.15f, DoorWidth),
+            new Vector3(sideWallX, (WallHeight + 2.15f) * 0.5f, PassageCenterZ),
+            new Vector3(0.18f, WallHeight - 2.15f, PassageWidth),
             wallMaterial);
 
-        GameObject hinge = new GameObject("Storage room door");
-        hinge.transform.SetParent(parent, false);
-        hinge.transform.localPosition = new Vector3(sideWallX, 0f, doorStart);
-        BoxCollider doorCollider = hinge.AddComponent<BoxCollider>();
-        doorCollider.center = new Vector3(0f, 1.075f, DoorWidth * 0.5f);
-        doorCollider.size = new Vector3(0.14f, 2.15f, DoorWidth);
-        hinge.AddComponent<OperablePanel>().Configure(90f, 0.75f, true);
-
         CreateBox(
-            "Storage room door leaf",
-            hinge.transform,
-            new Vector3(0f, 1.075f, DoorWidth * 0.5f),
-            new Vector3(0.07f, 2.08f, DoorWidth - 0.06f),
-            wallMaterial,
-            false);
-        CreateBox(
-            "Storage room door frame front",
+            "Storage passage trim front",
             parent,
-            new Vector3(sideWallX, 1.075f, doorStart + 0.04f),
+            new Vector3(sideWallX, 1.075f, passageStart + 0.04f),
             new Vector3(0.24f, 2.15f, 0.08f),
             trimMaterial,
             false);
         CreateBox(
-            "Storage room door frame back",
+            "Storage passage trim back",
             parent,
-            new Vector3(sideWallX, 1.075f, doorEnd - 0.04f),
+            new Vector3(sideWallX, 1.075f, passageEnd - 0.04f),
             new Vector3(0.24f, 2.15f, 0.08f),
             trimMaterial,
             false);
+    }
+
+    private static void RemoveConnectingDoor(Transform room)
+    {
+        Transform door = room.Find(ConnectingDoorName);
+        if (door != null)
+        {
+            UnityEngine.Object.Destroy(door.gameObject);
+        }
     }
 
     private static void BuildRoomShell(

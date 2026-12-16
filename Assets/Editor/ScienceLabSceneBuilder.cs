@@ -28,6 +28,7 @@ public static class ScienceLabSceneBuilder
     private static Material glassMaterial;
     private static Material hardwareMaterial;
     private static Material avatarCoatMaterial;
+    private static Material avatarTrouserMaterial;
     private static Material avatarGloveMaterial;
     private static Material avatarControllerMaterial;
     private static Material humanSkinMaterial;
@@ -187,16 +188,49 @@ public static class ScienceLabSceneBuilder
             return;
         }
 
-        if (room.transform.Find("Lab Contents") != null)
-        {
-            Debug.Log("Science Lab contents are already present.");
-            return;
-        }
-
         EnsureAssetFolder("Assets/Materials");
         EnsureAssetFolder(MaterialFolder);
         CreateMaterials();
-        BuildLabContents(room.transform);
+
+        Transform contents = room.transform.Find("Lab Contents");
+        if (contents == null)
+        {
+            BuildLabContents(room.transform);
+        }
+        else
+        {
+            Transform wallCabinet = contents.Find("Wall cabinet");
+            if (wallCabinet == null)
+            {
+                string[] legacyCabinetParts =
+                {
+                    "Wall cabinet body",
+                    "Wall cabinet door",
+                    "Wall cabinet door 2",
+                    "Wall cabinet handle"
+                };
+                foreach (string partName in legacyCabinetParts)
+                {
+                    Transform part = contents.Find(partName);
+                    if (part != null)
+                    {
+                        Object.DestroyImmediate(part.gameObject);
+                    }
+                }
+
+                BuildWallCabinet(contents, -5.8f, 1.2f);
+            }
+            else
+            {
+                wallCabinet.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            }
+
+            if (contents.Find("Chemical Storage Cabinet Group") == null)
+            {
+                BuildChemicalStorage(contents, -2.85f, -4.12f);
+            }
+        }
+
         EditorSceneManager.MarkSceneDirty(scene);
         AssetDatabase.SaveAssets();
         EditorSceneManager.SaveScene(scene);
@@ -349,6 +383,8 @@ public static class ScienceLabSceneBuilder
             "LabHardware", new Color32(181, 181, 165, 255));
         avatarCoatMaterial = GetOrCreateMaterial(
             "LabAvatarCoat", new Color32(230, 233, 223, 255));
+        avatarTrouserMaterial = GetOrCreateMaterial(
+            "LabAvatarTrousers", new Color32(56, 75, 79, 255));
         avatarGloveMaterial = GetOrCreateMaterial(
             "LabAvatarGloves", new Color32(189, 115, 73, 255));
         avatarControllerMaterial = GetOrCreateMaterial(
@@ -398,6 +434,7 @@ public static class ScienceLabSceneBuilder
 
         BuildLabBench(contents, "Left Chemistry Bench", -4.25f, 1f, true);
         BuildLabBench(contents, "Right Instrument Bench", 4.25f, 1f, false);
+        BuildBunsenBurner(contents, -4.25f, 0.7f);
         BuildStool(contents, -2.8f, -0.55f);
         BuildStool(contents, -2.8f, 2.6f);
         BuildStool(contents, 2.8f, -0.55f);
@@ -407,10 +444,9 @@ public static class ScienceLabSceneBuilder
         BuildTestTubeRack(contents, 4.25f, 2.55f);
         BuildBackStorage(contents);
         BuildSafetyStation(contents);
-        BuildChemicalStorage(contents, -1.1f, 3.15f);
-        BuildDryingRack(contents, 1.8f, -2.0f);
+        BuildChemicalStorage(contents, -2.85f, -4.12f);
         BuildWallCabinet(contents, -5.8f, 1.2f);
-        BuildSafetyNoticeBoard(contents, 5.9f, 2.1f);
+        BuildWallCabinet(contents, -5.8f, 1.2f);
     }
 
     private static void BuildLabExterior(Transform room)
@@ -537,6 +573,22 @@ public static class ScienceLabSceneBuilder
         }
     }
 
+    private static void BuildBunsenBurner(Transform parent, float x, float z)
+    {
+        CreateCylinder(
+            "Bunsen burner base", parent, new Vector3(x, 0.98f, z),
+            new Vector3(0.34f, 0.07f, 0.34f), equipmentMaterial, false);
+        CreateCylinder(
+            "Bunsen burner barrel", parent, new Vector3(x, 1.2f, z),
+            new Vector3(0.09f, 0.2f, 0.09f), steelMaterial, false);
+
+        GameObject flame = new GameObject("Bunsen burner flame");
+        flame.transform.SetParent(parent, false);
+        flame.transform.localPosition = new Vector3(x, 1.41f, z);
+        flame.AddComponent<FlameParticleEffect>()
+            .ConfigureShader(Shader.Find("Particles/Standard Unlit"));
+    }
+
     private static void BuildLabBench(Transform parent, string name, float x, float z, bool hasSink)
     {
         float width = 1.8f;
@@ -601,17 +653,14 @@ public static class ScienceLabSceneBuilder
         CreateCylinder(
             "Lab stool seat", parent, new Vector3(x, 0.63f, z),
             new Vector3(0.56f, 0.07f, 0.56f), cabinetMaterial);
-        CreateCylinder(
-            "Lab stool post", parent, new Vector3(x, 0.34f, z),
-            new Vector3(0.09f, 0.24f, 0.09f), steelMaterial, false);
         for (int leg = 0; leg < 4; leg++)
         {
             float angle = 45f + leg * 90f;
             Vector3 offset = Quaternion.Euler(0f, angle, 0f) * new Vector3(0.23f, 0f, 0f);
-            CreateBox(
+            CreateCylinder(
                 "Lab stool leg", parent,
-                new Vector3(x + offset.x, 0.16f, z + offset.z),
-                new Vector3(0.055f, 0.32f, 0.055f), steelMaterial, false);
+                new Vector3(x + offset.x, 0.28f, z + offset.z),
+                new Vector3(0.055f, 0.28f, 0.055f), steelMaterial, false);
         }
     }
 
@@ -619,25 +668,25 @@ public static class ScienceLabSceneBuilder
     {
         CreateCylinder(
             "Graduated beaker", parent, new Vector3(x - 0.38f, 1.08f, z),
-            new Vector3(0.24f, 0.16f, 0.24f), labGlassMaterial, false, true);
+            new Vector3(0.24f, 0.16f, 0.24f), labGlassMaterial, false, false);
         CreateCylinder(
             "Blue solution", parent, new Vector3(x - 0.38f, 1.0f, z),
-            new Vector3(0.19f, 0.07f, 0.19f), chemicalBlueMaterial, false, true);
+            new Vector3(0.19f, 0.07f, 0.19f), chemicalBlueMaterial, false, false);
         CreateSphere(
             "Round flask", parent, new Vector3(x + 0.12f, 1.12f, z - 0.08f),
-            new Vector3(0.34f, 0.38f, 0.34f), labGlassMaterial, true);
+            new Vector3(0.34f, 0.38f, 0.34f), labGlassMaterial, false);
         CreateCylinder(
             "Round flask neck", parent, new Vector3(x + 0.12f, 1.38f, z - 0.08f),
-            new Vector3(0.1f, 0.12f, 0.1f), labGlassMaterial, false, true);
+            new Vector3(0.1f, 0.12f, 0.1f), labGlassMaterial, false, false);
         CreateCylinder(
             "Amber sample bottle", parent, new Vector3(x + 0.55f, 1.08f, z + 0.12f),
-            new Vector3(0.18f, 0.16f, 0.18f), labGlassMaterial, false, true);
+            new Vector3(0.18f, 0.16f, 0.18f), labGlassMaterial, false, false);
         CreateCylinder(
             "Amber sample", parent, new Vector3(x + 0.55f, 1.02f, z + 0.12f),
-            new Vector3(0.14f, 0.07f, 0.14f), chemicalAmberMaterial, false, true);
+            new Vector3(0.14f, 0.07f, 0.14f), chemicalAmberMaterial, false, false);
         CreateBox(
             "Bottle stopper", parent, new Vector3(x + 0.55f, 1.27f, z + 0.12f),
-            new Vector3(0.12f, 0.06f, 0.12f), safetyRedMaterial, false, true);
+            new Vector3(0.12f, 0.06f, 0.12f), safetyRedMaterial, false, false);
     }
 
     private static void BuildMicroscope(Transform parent, float x, float z)
@@ -674,18 +723,6 @@ public static class ScienceLabSceneBuilder
         CreateBox(
             "Test tube rack upper rail", parent, new Vector3(x, 1.18f, z),
             new Vector3(0.68f, 0.045f, 0.42f), steelMaterial, false);
-        for (int tube = 0; tube < 5; tube++)
-        {
-            float tubeX = x - 0.24f + tube * 0.12f;
-            CreateCylinder(
-                "Test tube", parent, new Vector3(tubeX, 1.25f, z),
-                new Vector3(0.065f, 0.17f, 0.065f), labGlassMaterial, false);
-            CreateCylinder(
-                "Test sample", parent, new Vector3(tubeX, 1.13f, z),
-                new Vector3(0.048f, 0.07f, 0.048f),
-                tube % 2 == 0 ? chemicalBlueMaterial : chemicalAmberMaterial,
-                false);
-        }
     }
 
     private static void BuildBackStorage(Transform parent)
@@ -723,112 +760,60 @@ public static class ScienceLabSceneBuilder
 
     private static void BuildSafetyStation(Transform parent)
     {
-        CreateCylinder(
-            "Fire extinguisher", parent, new Vector3(5.25f, 0.45f, -2.3f),
-            new Vector3(0.22f, 0.38f, 0.22f), safetyRedMaterial);
-        CreateBox(
-            "Extinguisher instruction label", parent, new Vector3(5.025f, 0.48f, -2.3f),
-            new Vector3(0.012f, 0.15f, 0.13f), trimMaterial, false);
-        CreateCylinder(
-            "Extinguisher valve", parent, new Vector3(5.25f, 0.91f, -2.3f),
-            new Vector3(0.07f, 0.06f, 0.07f), steelMaterial, false);
-        CreateCylinder(
-            "Extinguisher carry handle", parent, new Vector3(5.25f, 1.015f, -2.3f),
-            new Vector3(0.025f, 0.07f, 0.025f), equipmentMaterial, false,
-            new Vector3(0f, 0f, 90f));
-        CreateCylinder(
-            "Extinguisher nozzle", parent, new Vector3(5.12f, 0.98f, -2.3f),
-            new Vector3(0.025f, 0.08f, 0.025f), equipmentMaterial, false,
-            new Vector3(0f, 0f, 90f));
-        CreateCylinder(
-            "Extinguisher hose", parent, new Vector3(5.47f, 0.58f, -2.3f),
-            new Vector3(0.025f, 0.28f, 0.025f), equipmentMaterial, false);
-        CreateCylinder(
-            "Extinguisher gauge rim", parent, new Vector3(5.005f, 0.78f, -2.3f),
-            new Vector3(0.075f, 0.035f, 0.075f), steelMaterial, false,
-            new Vector3(0f, 0f, 90f));
-        CreateCylinder(
-            "Extinguisher gauge face", parent, new Vector3(4.965f, 0.78f, -2.3f),
-            new Vector3(0.056f, 0.015f, 0.056f), trimMaterial, false,
-            new Vector3(0f, 0f, 90f));
-        CreateBox(
-            "Extinguisher gauge needle", parent, new Vector3(4.946f, 0.78f, -2.3f),
-            new Vector3(0.008f, 0.008f, 0.035f), safetyRedMaterial, false);
+        FireExtinguisherBuilder.Build(
+            parent,
+            new Vector3(6.6f, 0.45f, -1.6f),
+            safetyRedMaterial,
+            steelMaterial);
     }
 
     private static void BuildChemicalStorage(Transform parent, float x, float z)
     {
+        Transform cabinet = new GameObject("Chemical Storage Cabinet Group").transform;
+        cabinet.SetParent(parent, false);
+        cabinet.localPosition = new Vector3(x, 0f, z);
+        cabinet.localRotation = Quaternion.Euler(0f, 0f, 0f);
+
         CreateBox(
-            "Chemical storage cabinet", parent, new Vector3(x, 0.8f, z),
+            "Chemical storage cabinet", cabinet, new Vector3(0f, 0.8f, 0f),
             new Vector3(1.15f, 1.55f, 0.52f), cabinetMaterial);
         CreateBox(
-            "Chemical storage cabinet door", parent, new Vector3(x - 0.28f, 0.8f, z + 0.265f),
+            "Chemical storage cabinet door", cabinet, new Vector3(-0.28f, 0.8f, 0.265f),
             new Vector3(0.46f, 1.3f, 0.04f), steelMaterial, false);
         CreateBox(
-            "Chemical storage cabinet door 2", parent, new Vector3(x + 0.28f, 0.8f, z + 0.265f),
+            "Chemical storage cabinet door 2", cabinet, new Vector3(0.28f, 0.8f, 0.265f),
             new Vector3(0.46f, 1.3f, 0.04f), steelMaterial, false);
         for (int i = 0; i < 4; i++)
         {
-            float bottleX = x - 0.36f + i * 0.24f;
+            float bottleX = -0.36f + i * 0.24f;
             CreateCylinder(
-                "Storage bottle", parent, new Vector3(bottleX, 1.4f, z - 0.03f),
+                "Storage bottle", cabinet, new Vector3(bottleX, 1.4f, -0.03f),
                 new Vector3(0.1f, 0.2f, 0.1f), i % 2 == 0 ? chemicalBlueMaterial : chemicalAmberMaterial, false);
             CreateBox(
-                "Storage bottle cap", parent, new Vector3(bottleX, 1.58f, z - 0.03f),
+                "Storage bottle cap", cabinet, new Vector3(bottleX, 1.58f, -0.03f),
                 new Vector3(0.06f, 0.05f, 0.06f), steelMaterial, false);
-        }
-    }
-
-    private static void BuildDryingRack(Transform parent, float x, float z)
-    {
-        CreateBox(
-            "Drying rack base", parent, new Vector3(x, 0.72f, z),
-            new Vector3(0.88f, 0.08f, 0.42f), steelMaterial, false);
-        for (int side = -1; side <= 1; side += 2)
-        {
-            CreateCylinder(
-                "Drying rack leg", parent, new Vector3(x + side * 0.26f, 0.38f, z),
-                new Vector3(0.06f, 0.72f, 0.06f), steelMaterial, false);
-        }
-        for (int tube = 0; tube < 5; tube++)
-        {
-            float offset = -0.3f + tube * 0.15f;
-            CreateCylinder(
-                "Drying tube", parent, new Vector3(x + offset, 1.15f, z),
-                new Vector3(0.05f, 0.4f, 0.05f), labGlassMaterial, false);
         }
     }
 
     private static void BuildWallCabinet(Transform parent, float x, float z)
     {
+        Transform cabinet = new GameObject("Wall cabinet").transform;
+        cabinet.SetParent(parent, false);
+        cabinet.localPosition = new Vector3(x, 0f, z);
+        cabinet.localRotation = Quaternion.Euler(0f, 90f, 0f);
+
         CreateBox(
-            "Wall cabinet body", parent, new Vector3(x, 1.55f, z),
+            "Wall cabinet body", cabinet, new Vector3(0f, 1.55f, 0f),
             new Vector3(0.8f, 1.1f, 0.42f), cabinetMaterial);
         CreateBox(
-            "Wall cabinet door", parent, new Vector3(x - 0.18f, 1.55f, z + 0.22f),
+            "Wall cabinet door", cabinet, new Vector3(-0.18f, 1.55f, 0.22f),
             new Vector3(0.3f, 0.86f, 0.04f), steelMaterial, false);
         CreateBox(
-            "Wall cabinet door 2", parent, new Vector3(x + 0.18f, 1.55f, z + 0.22f),
+            "Wall cabinet door 2", cabinet, new Vector3(0.18f, 1.55f, 0.22f),
             new Vector3(0.3f, 0.86f, 0.04f), steelMaterial, false);
         CreateCylinder(
-            "Wall cabinet handle", parent, new Vector3(x + 0.18f, 1.55f, z + 0.27f),
+            "Wall cabinet handle", cabinet, new Vector3(0.18f, 1.55f, 0.27f),
             new Vector3(0.04f, 0.08f, 0.04f), hardwareMaterial, false);
-    }
-
-    private static void BuildSafetyNoticeBoard(Transform parent, float x, float z)
-    {
-        CreateBox(
-            "Safety notice board", parent, new Vector3(x, 1.65f, z),
-            new Vector3(0.08f, 0.9f, 1.15f), trimMaterial, false);
-        CreateBox(
-            "Safety notice panel", parent, new Vector3(x - 0.02f, 1.65f, z),
-            new Vector3(0.04f, 0.75f, 0.98f), titleBoardMaterial, false);
-        CreateBox(
-            "Safety badge cross", parent, new Vector3(x - 0.02f, 1.78f, z + 0.1f),
-            new Vector3(0.05f, 0.3f, 0.12f), safetyRedMaterial, false);
-        CreateBox(
-            "Safety badge cross horizontal", parent, new Vector3(x - 0.02f, 1.78f, z + 0.1f),
-            new Vector3(0.15f, 0.05f, 0.12f), safetyRedMaterial, false);
     }
 
     private static GameObject CreateCylinder(
@@ -840,7 +825,7 @@ public static class ScienceLabSceneBuilder
         bool keepCollider = true,
         Vector3 localEulerAngles = default(Vector3))
     {
-        return CreateCylinder(name, parent, localPosition, localScale, material, keepCollider, true, localEulerAngles);
+        return CreateCylinder(name, parent, localPosition, localScale, material, keepCollider, false, localEulerAngles);
     }
 
     private static GameObject CreateCylinder(
@@ -892,7 +877,7 @@ public static class ScienceLabSceneBuilder
         Vector3 localPosition,
         Vector3 localScale,
         Material material,
-        bool grabbable = true)
+        bool grabbable = false)
     {
         GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         sphere.name = name;
@@ -925,7 +910,6 @@ public static class ScienceLabSceneBuilder
     private static void BuildSideWalls(Transform room)
     {
         float halfWidth = RoomWidth * 0.5f;
-        float halfDepth = RoomDepth * 0.5f;
         float bandHeight = 1.05f;
 
         for (int side = -1; side <= 1; side += 2)
@@ -1292,6 +1276,7 @@ public static class ScienceLabSceneBuilder
     private static GameObject BuildTitleScreen()
     {
         GameObject titleScreen = new GameObject("Title Screen");
+        titleScreen.transform.localPosition = new Vector3(0f, -0.3f, 0f);
         CreateBox(
             "Title board",
             titleScreen.transform,
@@ -1577,7 +1562,7 @@ public static class ScienceLabSceneBuilder
         Vector3 localScale,
         Material material,
         bool keepCollider = true,
-        bool grabbable = true)
+        bool grabbable = false)
     {
         GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
         box.name = name;

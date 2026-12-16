@@ -9,16 +9,16 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private readonly string[] instructions =
     {
         "棚から炭酸水素ナトリウムを取ってくる",
-        "作業台からお玉を取ってくる",
-        "作業台に材料と道具を揃える",
-        "砂糖を鍋に入れる",
-        "水差しを傾けて鍋に水を注ぐ",
-        "材料を入れた鍋を加熱台に置く",
+        "重曹瓶を置いて手を空ける",
+        "作業台を1回操作する",
+        "砂糖の瓶を持って傾ける（鍋に向けなくても注げます）",
+        "砂糖瓶を置き、水差しを持って傾ける（鍋に向けなくても注げます）",
+        "水差しを置き、鍋を加熱台に置く",
         "加熱ボタンを押す",
         "シロップの色を見ながら加熱を止める",
-        "炭酸水素ナトリウムを加える",
-        "お玉で手早く混ぜる",
-        "冷まして、カルメ焼きの断面を観察する"
+        "重曹の瓶を傾けて加える（鍋に向けなくても注げます）",
+        "重曹瓶を置き、鍋を1回操作する。お玉が自動で手早く混ぜる",
+        "生地が冷めたら冷却台を操作する"
     };
 
     private const float StepMarkerHeight = 0.42f;
@@ -54,6 +54,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
     private Camera playerCamera;
     private QuestPlayerController playerController;
+    private FireFlickerSettings fireFlickerSettings = new FireFlickerSettings();
     private Text instructionLabel;
     private Text desktopControlsLabel;
     private Text fireAlertLabel;
@@ -65,11 +66,12 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private readonly List<Transform> fireFlames = new List<Transform>();
     private readonly List<Vector3> fireFlameBaseScales = new List<Vector3>();
     private Transform labRoot;
-    private LineRenderer extinguisherStream;
+    private Transform extinguisherSprayHandle;
+    private FireExtinguisherPowderSpray extinguisherPowderSpray;
     private Material fireOuterMaterial;
     private Material fireInnerMaterial;
     private Material smokeMaterial;
-    private Material extinguisherStreamMaterial;
+    private Mesh fireFlameMesh;
     private int currentStep;
     private readonly Transform[] stepTargets = new Transform[11];
     private readonly Collider[] stepTargetColliders = new Collider[11];
@@ -118,10 +120,15 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private bool roomBurnedOut;
     private float fireStartedAt;
     private float extinguisherProgress;
+    private int lastFireAlertSecond = -1;
 
-    public void Initialize(Camera cameraToTrack)
+    public void Initialize(Camera cameraToTrack, FireFlickerSettings flickerSettings)
     {
         playerCamera = cameraToTrack;
+        if (flickerSettings != null)
+        {
+            fireFlickerSettings = flickerSettings;
+        }
     }
 
     private void Start()
@@ -158,6 +165,9 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             return;
         }
 
+        RemoveAedLikeSafetyObjects();
+        SimplifyLabStools();
+
         Material storageWallMaterial = CreateMaterial(new Color32(213, 218, 210, 255));
         Material storageTrimMaterial = CreateMaterial(new Color32(111, 130, 116, 255));
         sodiumBicarbonateShelfPosition = CaramelCandyStorageRoom.Build(
@@ -172,16 +182,143 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         CreateSugarContainer();
         CreateWaterContainer();
         CreateFireSystem();
+        ValidateStepTargets();
         RefreshInstruction();
+    }
+
+    private void RemoveAedLikeSafetyObjects()
+    {
+        Transform[] sceneTransforms = labRoot.GetComponentsInChildren<Transform>(true);
+        foreach (Transform item in sceneTransforms)
+        {
+            string name = item.name;
+            if (name == "Safety equipment board"
+                || name == "Safety board green panel"
+                || name == "Safety cross"
+                || name == "Safety cross vertical"
+                || name == "Safety cross horizontal"
+                || name == "Safety notice board"
+                || name == "Safety notice panel"
+                || name == "Safety badge cross"
+                || name == "Safety badge cross horizontal")
+            {
+                Object.Destroy(item.gameObject);
+            }
+        }
+    }
+
+    private void SimplifyLabStools()
+    {
+        GameObject cylinderPrototype = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        Mesh cylinderMesh = cylinderPrototype.GetComponent<MeshFilter>().sharedMesh;
+        cylinderPrototype.SetActive(false);
+        Object.Destroy(cylinderPrototype);
+
+        Transform[] sceneTransforms = labRoot.GetComponentsInChildren<Transform>(true);
+        foreach (Transform item in sceneTransforms)
+        {
+            if (item.name == "Lab stool post")
+            {
+                item.gameObject.SetActive(false);
+                Object.Destroy(item.gameObject);
+                continue;
+            }
+
+            if (item.name != "Lab stool leg")
+            {
+                continue;
+            }
+
+            MeshFilter meshFilter = item.GetComponent<MeshFilter>();
+            if (meshFilter != null)
+            {
+                meshFilter.sharedMesh = cylinderMesh;
+            }
+
+            Collider collider = item.GetComponent<Collider>();
+            if (collider != null)
+            {
+                collider.enabled = false;
+                Object.Destroy(collider);
+            }
+
+            item.localPosition = new Vector3(item.localPosition.x, 0.28f, item.localPosition.z);
+            item.localRotation = Quaternion.identity;
+            item.localScale = new Vector3(0.055f, 0.28f, 0.055f);
+        }
     }
 
     private void LateUpdate()
     {
         UpdatePouring();
+        UpdateAutomaticQuestProgress();
         UpdateHeating();
         UpdateFire();
         UpdateStepMarker();
         UpdateDesktopControlsHint();
+    }
+
+    private void UpdateAutomaticQuestProgress()
+    {
+        if (isFireActive || roomBurnedOut)
+        {
+            return;
+        }
+
+        if (currentStep == 3)
+        {
+            QuestGrabbable sugar = sugarContainer;
+            if (sugarInPot >= SugarRequired
+                && (sugar == null || !sugar.IsHeld))
+            {
+                AdvanceStep();
+            }
+        }
+        else if (currentStep == 4)
+        {
+            QuestGrabbable water = waterContainer;
+            if (potWaterAmount >= WaterRequired
+                && (water == null || !water.IsHeld))
+            {
+                PrepareSugarAndWater();
+                AdvanceStep();
+            }
+        }
+        else if (currentStep == 5)
+        {
+            QuestGrabbable potGrabbable = pot == null
+                ? null
+                : pot.GetComponent<QuestGrabbable>();
+            if (potGrabbable != null
+                && !potGrabbable.IsHeld
+                && Vector3.Distance(pot.position, HeatingPosition) <= 0.3f)
+            {
+                AdvanceStep();
+            }
+        }
+        else if (currentStep == 8)
+        {
+            QuestGrabbable bicarbonate = sodiumBicarbonate == null
+                ? null
+                : sodiumBicarbonate.GetComponent<QuestGrabbable>();
+            if (bicarbonateInPot >= BicarbonateRequired
+                && (bicarbonate == null || !bicarbonate.IsHeld))
+            {
+                AddBicarbonate();
+                AdvanceStep();
+            }
+        }
+    }
+
+    private void AdvanceStep()
+    {
+        if (currentStep >= instructions.Length)
+        {
+            return;
+        }
+
+        currentStep++;
+        RefreshInstruction();
     }
 
     private void UpdateDesktopControlsHint()
@@ -191,10 +328,19 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             return;
         }
 
-        desktopControlsLabel.gameObject.SetActive(playerController.IsDesktopMode);
-        if (playerController.IsDesktopMode)
+        bool isDesktopMode = playerController.IsDesktopMode;
+        if (desktopControlsLabel.gameObject.activeSelf != isDesktopMode)
         {
-            desktopControlsLabel.text = playerController.GetDesktopQuestControlsHint();
+            desktopControlsLabel.gameObject.SetActive(isDesktopMode);
+        }
+
+        if (isDesktopMode)
+        {
+            string controlsHint = playerController.GetDesktopQuestControlsHint();
+            if (desktopControlsLabel.text != controlsHint)
+            {
+                desktopControlsLabel.text = controlsHint;
+            }
         }
     }
 
@@ -225,21 +371,22 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             if (sugarInPot < SugarRequired)
             {
                 instructionLabel.text = "手順 4 / " + instructions.Length + "\n"
-                    + instructions[currentStep] + "\n砂糖の瓶を鍋の上で傾けてください";
+                    + instructions[currentStep] + "\n瓶を傾けるだけで砂糖が鍋に入ります";
                 return;
             }
 
+            return;
         }
         else if (currentStep == 4)
         {
             if (potWaterAmount < WaterRequired)
             {
                 instructionLabel.text = "手順 5 / " + instructions.Length + "\n"
-                    + instructions[currentStep] + "\n鍋の上で水差しを傾けてください";
+                    + instructions[currentStep] + "\n水差しを傾けるだけで水が鍋に入ります";
                 return;
             }
 
-            PrepareSugarAndWater();
+            return;
         }
         else if (currentStep == 5)
         {
@@ -249,10 +396,14 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
                 return;
             }
 
-            if (Vector3.Distance(pot.position, HeatingPosition) > 0.3f)
+            QuestGrabbable potGrabbable = pot == null
+                ? null
+                : pot.GetComponent<QuestGrabbable>();
+            if ((potGrabbable != null && potGrabbable.IsHeld)
+                || Vector3.Distance(pot.position, HeatingPosition) > 0.3f)
             {
                 instructionLabel.text = "手順 6 / " + instructions.Length + "\n"
-                    + instructions[currentStep] + "\n材料を入れた鍋を加熱台に置いてください";
+                    + instructions[currentStep] + "\n水差しを置き、鍋を加熱台に置いてください";
                 return;
             }
         }
@@ -275,23 +426,14 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             if (bicarbonateInPot < BicarbonateRequired)
             {
                 instructionLabel.text = "手順 9 / " + instructions.Length + "\n"
-                    + instructions[currentStep] + "\n瓶を鍋の上で傾けてください";
+                    + instructions[currentStep] + "\n重曹の瓶を傾けるだけで鍋に入ります";
                 return;
             }
 
-            AddBicarbonate();
+            return;
         }
         else if (currentStep == 9)
         {
-            if (hand == null
-                || ladle == null
-                || Vector3.Distance(ladle.TransformPoint(new Vector3(0f, -0.07f, 0f)), pot.position) > 0.42f)
-            {
-                instructionLabel.text = "手順 10 / " + instructions.Length + "\n"
-                    + instructions[currentStep] + "\nお玉を鍋に入れて混ぜてください";
-                return;
-            }
-
             StirMixture();
         }
         else if (currentStep == 10)
@@ -305,8 +447,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             CreateFinishedCandy();
         }
 
-        currentStep++;
-        RefreshInstruction();
+        AdvanceStep();
     }
 
     private void CreateQuestDisplay()
@@ -482,6 +623,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         }
         sodiumBicarbonate = jar.transform;
         SetStepTarget(0, jar.transform);
+        SetStepTarget(8, jar.transform);
         jar.AddComponent<QuestGrabbable>().Configure(0.25f);
         sodiumTarget = jar.AddComponent<CaramelCandyQuestTarget>();
         sodiumTarget.Configure(this, 0);
@@ -550,10 +692,17 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     private void CreateFireSystem()
     {
         fireExtinguisher = GameObject.Find("Fire extinguisher")?.transform;
+        if (fireExtinguisher != null && fireExtinguisher.Find("Tank shell") == null)
+        {
+            Material extinguisherRubberMaterial =
+                CreateMaterial(new Color32(20, 20, 20, 255), 0.05f);
+            SimplifyFireExtinguisherModel(extinguisherRubberMaterial);
+        }
+
         fireOuterMaterial = CreateMaterial(new Color32(255, 91, 18, 255), 0.35f);
         fireInnerMaterial = CreateMaterial(new Color32(255, 208, 64, 255), 0.25f);
         smokeMaterial = CreateMaterial(new Color32(56, 49, 45, 205), 0.15f);
-        extinguisherStreamMaterial = CreateMaterial(new Color32(240, 244, 231, 210), 0.2f);
+        fireFlameMesh = CreateFireFlameMesh();
         ConfigureEmission(fireOuterMaterial, new Color32(255, 74, 12, 255));
         ConfigureEmission(fireInnerMaterial, new Color32(255, 190, 48, 255));
 
@@ -595,19 +744,84 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
                 new Vector3(0.48f, 0.38f, 0.48f),
                 smokeMaterial,
                 false);
+            GameObject fireLightObject = new GameObject("Fire glow");
+            fireLightObject.transform.SetParent(cluster.transform, false);
+            fireLightObject.transform.localPosition = new Vector3(0f, 0.42f, 0f);
+            Light fireLight = fireLightObject.AddComponent<Light>();
+            fireLight.type = LightType.Point;
+            fireLight.color = Color.white;
+            fireLight.intensity = fireFlickerSettings.baseIntensity;
+            fireLight.range = 3.5f;
+            fireLight.shadows = LightShadows.None;
+            fireLightObject.AddComponent<FireFlicker>().Configure(fireFlickerSettings);
+
             cluster.SetActive(false);
         }
 
-        GameObject extinguisherStreamObject = new GameObject("Virtual extinguisher spray");
-        extinguisherStream = extinguisherStreamObject.AddComponent<LineRenderer>();
-        extinguisherStream.positionCount = 2;
-        extinguisherStream.useWorldSpace = true;
-        extinguisherStream.startWidth = 0.09f;
-        extinguisherStream.endWidth = 0.16f;
-        extinguisherStream.startColor = new Color32(242, 245, 231, 220);
-        extinguisherStream.endColor = new Color32(242, 245, 231, 40);
-        extinguisherStream.sharedMaterial = extinguisherStreamMaterial;
-        extinguisherStream.enabled = false;
+        extinguisherSprayHandle = GameObject.Find("Extinguisher spray handle")?.transform;
+        GameObject nozzle = new GameObject("Extinguisher powder nozzle");
+        nozzle.transform.SetParent(labRoot, false);
+        nozzle.transform.position = extinguisherSprayHandle != null
+            ? extinguisherSprayHandle.position
+            : fireExtinguisher != null
+                ? fireExtinguisher.TransformPoint(new Vector3(0.56f, 0.66f, 0f))
+                : labRoot.position;
+
+        extinguisherPowderSpray = nozzle.AddComponent<FireExtinguisherPowderSpray>();
+    }
+
+    private void SimplifyFireExtinguisherModel(Material rubberMaterial)
+    {
+        if (fireExtinguisher == null)
+        {
+            return;
+        }
+
+        if (fireExtinguisher.Find("Tank shell") != null)
+        {
+            return;
+        }
+
+        string[] extraPartNames =
+        {
+            "Extinguisher instruction label",
+            "Extinguisher valve",
+            "Extinguisher nozzle",
+            "Extinguisher gauge rim",
+            "Extinguisher gauge face",
+            "Extinguisher gauge needle"
+        };
+        foreach (string partName in extraPartNames)
+        {
+            GameObject extraPart = GameObject.Find(partName);
+            if (extraPart != null)
+            {
+                extraPart.SetActive(false);
+                Object.Destroy(extraPart);
+            }
+        }
+
+        Transform hose = GameObject.Find("Extinguisher hose")?.transform;
+        if (hose != null)
+        {
+            hose.SetParent(fireExtinguisher, false);
+            hose.localPosition = new Vector3(0.56f, 0.66f, 0f);
+            hose.localScale = new Vector3(0.12f, 0.46f, 0.12f);
+            hose.localEulerAngles = Vector3.zero;
+            hose.GetComponent<MeshRenderer>().sharedMaterial = rubberMaterial;
+        }
+
+        Transform sprayHandle = GameObject.Find("Extinguisher spray handle")?.transform
+            ?? GameObject.Find("Extinguisher carry handle")?.transform;
+        if (sprayHandle != null)
+        {
+            sprayHandle.SetParent(fireExtinguisher, false);
+            sprayHandle.name = "Extinguisher spray handle";
+            sprayHandle.localPosition = new Vector3(0.45f, 1.03f, 0f);
+            sprayHandle.localScale = new Vector3(0.12f, 0.32f, 0.12f);
+            sprayHandle.localEulerAngles = new Vector3(0f, 0f, 90f);
+            sprayHandle.GetComponent<MeshRenderer>().sharedMaterial = rubberMaterial;
+        }
     }
 
     private static void ConfigureEmission(Material material, Color color)
@@ -627,18 +841,102 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         Material material,
         bool animate)
     {
-        GameObject orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        orb.name = objectName;
-        orb.transform.SetParent(parent, false);
-        orb.transform.localPosition = localPosition;
-        orb.transform.localScale = localScale;
-        orb.GetComponent<MeshRenderer>().sharedMaterial = material;
-        Object.Destroy(orb.GetComponent<Collider>());
+        GameObject visual;
         if (animate)
         {
-            fireFlames.Add(orb.transform);
+            visual = new GameObject(objectName);
+            visual.AddComponent<MeshFilter>().sharedMesh = fireFlameMesh;
+        }
+        else
+        {
+            visual = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Object.Destroy(visual.GetComponent<Collider>());
+        }
+
+        visual.name = objectName;
+        visual.transform.SetParent(parent, false);
+        visual.transform.localPosition = localPosition;
+        visual.transform.localScale = localScale;
+        MeshRenderer renderer = visual.GetComponent<MeshRenderer>();
+        if (renderer == null)
+        {
+            renderer = visual.AddComponent<MeshRenderer>();
+        }
+
+        renderer.sharedMaterial = material;
+        if (animate)
+        {
+            fireFlames.Add(visual.transform);
             fireFlameBaseScales.Add(localScale);
         }
+    }
+
+    private static Mesh CreateFireFlameMesh()
+    {
+        const int radialSegments = 12;
+        float[] heights = { 0f, 0.14f, 0.36f, 0.61f, 0.84f, 1f };
+        float[] radii = { 0.28f, 0.42f, 0.37f, 0.27f, 0.15f, 0.055f };
+        float[] centerX = { 0f, -0.02f, 0.015f, 0.07f, 0.06f, 0.11f };
+        float[] centerZ = { 0f, 0.01f, -0.015f, 0.025f, 0.01f, 0.025f };
+        List<Vector3> vertices = new List<Vector3>(heights.Length * radialSegments + 2);
+        List<int> triangles = new List<int>(heights.Length * radialSegments * 6);
+
+        for (int ring = 0; ring < heights.Length; ring++)
+        {
+            for (int segment = 0; segment < radialSegments; segment++)
+            {
+                float angle = segment * Mathf.PI * 2f / radialSegments;
+                vertices.Add(new Vector3(
+                    centerX[ring] + Mathf.Cos(angle) * radii[ring],
+                    heights[ring],
+                    centerZ[ring] + Mathf.Sin(angle) * radii[ring]));
+            }
+        }
+
+        int bottomCenter = vertices.Count;
+        vertices.Add(Vector3.zero);
+        int tip = vertices.Count;
+        vertices.Add(new Vector3(0.16f, 1.16f, 0.04f));
+
+        for (int ring = 0; ring < heights.Length - 1; ring++)
+        {
+            int lowerRing = ring * radialSegments;
+            int upperRing = (ring + 1) * radialSegments;
+            for (int segment = 0; segment < radialSegments; segment++)
+            {
+                int next = (segment + 1) % radialSegments;
+                int lower = lowerRing + segment;
+                int lowerNext = lowerRing + next;
+                int upper = upperRing + segment;
+                int upperNext = upperRing + next;
+                triangles.Add(lower);
+                triangles.Add(upper);
+                triangles.Add(upperNext);
+                triangles.Add(lower);
+                triangles.Add(upperNext);
+                triangles.Add(lowerNext);
+            }
+        }
+
+        int topRing = (heights.Length - 1) * radialSegments;
+        for (int segment = 0; segment < radialSegments; segment++)
+        {
+            int next = (segment + 1) % radialSegments;
+            triangles.Add(topRing + segment);
+            triangles.Add(tip);
+            triangles.Add(topRing + next);
+            triangles.Add(bottomCenter);
+            triangles.Add(segment);
+            triangles.Add((segment + 1) % radialSegments);
+        }
+
+        Mesh mesh = new Mesh();
+        mesh.name = "Tapered flame";
+        mesh.SetVertices(vertices);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
     }
 
     public void UpdateFireExtinguisherSpray(
@@ -654,11 +952,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             || aim == null)
         {
             extinguisherProgress = 0f;
-            if (extinguisherStream != null)
-            {
-                extinguisherStream.enabled = false;
-            }
-
+            SetExtinguisherSpray(false, Vector3.zero);
             return;
         }
 
@@ -666,17 +960,28 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         if (target == null)
         {
             extinguisherProgress = 0f;
-            extinguisherStream.enabled = false;
+            SetExtinguisherSpray(false, Vector3.zero);
             return;
         }
 
         extinguisherProgress += Time.deltaTime;
-        extinguisherStream.enabled = true;
-        extinguisherStream.SetPosition(0, aim.position + aim.forward * 0.3f);
-        extinguisherStream.SetPosition(1, target.position + Vector3.up * 0.25f);
+        SetExtinguisherSpray(true, aim.forward);
         if (extinguisherProgress >= FireExtinguishDuration)
         {
             ExtinguishFire();
+        }
+    }
+
+    private void SetExtinguisherSpray(bool spraying, Vector3 direction)
+    {
+        if (extinguisherPowderSpray != null)
+        {
+            Vector3 origin = extinguisherSprayHandle != null
+                ? extinguisherSprayHandle.position
+                : fireExtinguisher != null
+                    ? fireExtinguisher.TransformPoint(new Vector3(0.56f, 0.66f, 0f))
+                    : extinguisherPowderSpray.transform.position;
+            extinguisherPowderSpray.SetSpraying(spraying, origin, direction);
         }
     }
 
@@ -711,6 +1016,11 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
     private void UpdateFire()
     {
+        if (!isFireActive && !roomBurnedOut)
+        {
+            return;
+        }
+
         for (int i = 0; i < fireFlames.Count; i++)
         {
             float flicker = 0.86f + Mathf.Sin(Time.time * 12f + i * 1.7f) * 0.14f;
@@ -726,7 +1036,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         for (int i = 1; i < fireVisuals.Length; i++)
         {
             float spreadAt = (FireBurnoutDuration - 5f) * i / (fireVisuals.Length - 1f);
-            if (elapsed >= spreadAt)
+            if (elapsed >= spreadAt && !fireVisuals[i].activeSelf)
             {
                 fireVisuals[i].SetActive(true);
             }
@@ -734,9 +1044,13 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
         if (fireAlertLabel != null)
         {
-            int remaining = Mathf.CeilToInt(FireBurnoutDuration - elapsed);
-            fireAlertLabel.text = "火災発生！消火器を持って炎に向けて操作してください\n"
-                + "部屋が全焼するまで: " + Mathf.Max(remaining, 0) + " 秒";
+            int remaining = Mathf.Max(Mathf.CeilToInt(FireBurnoutDuration - elapsed), 0);
+            if (remaining != lastFireAlertSecond)
+            {
+                lastFireAlertSecond = remaining;
+                fireAlertLabel.text = "火災発生！消火器を持って炎に向けて操作してください\n"
+                    + "部屋が全焼するまで: " + remaining + " 秒";
+            }
         }
 
         if (elapsed >= FireBurnoutDuration)
@@ -751,6 +1065,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         isFireActive = true;
         fireStartedAt = Time.time;
         extinguisherProgress = 0f;
+        lastFireAlertSecond = -1;
         heaterGlowMaterial.color = new Color32(190, 32, 13, 255);
         fireVisuals[0].SetActive(true);
         if (instructionLabel != null)
@@ -765,7 +1080,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     {
         isFireActive = false;
         extinguisherProgress = 0f;
-        extinguisherStream.enabled = false;
+        SetExtinguisherSpray(false, Vector3.zero);
         for (int i = 0; i < fireVisuals.Length; i++)
         {
             fireVisuals[i].SetActive(false);
@@ -780,7 +1095,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
     {
         isFireActive = false;
         roomBurnedOut = true;
-        extinguisherStream.enabled = false;
+        SetExtinguisherSpray(false, Vector3.zero);
         for (int i = 0; i < fireVisuals.Length; i++)
         {
             fireVisuals[i].SetActive(true);
@@ -841,7 +1156,6 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         PlaceOnBench(waterContainer.transform, new Vector3(10.4f, 1.08f, 3f));
         PlaceOnBench(sodiumBicarbonate, new Vector3(8.55f, 1.08f, 3f));
         sodiumTarget.Configure(this, 8);
-        ladleTarget.Configure(this, 9);
     }
 
     private static void PlaceOnBench(Transform item, Vector3 position)
@@ -905,7 +1219,6 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         this.pot = pot.transform;
         this.pot.position = position;
         pot.AddComponent<BoxCollider>().size = new Vector3(0.42f, 0.22f, 0.42f);
-        pot.AddComponent<Rigidbody>().isKinematic = true;
         pot.AddComponent<QuestGrabbable>().Configure(0.65f);
 
         GameObject body = new GameObject("Open metal pot");
@@ -945,6 +1258,8 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         bicarbonateSprinkle = CreateParticles(pot.transform, "Bicarbonate added to syrup", 24);
         foamBubbles = CreateParticles(pot.transform, "Caramel foam bubbles", 20);
         bicarbonateSprinkle.gameObject.SetActive(false);
+        pot.AddComponent<CaramelCandyQuestTarget>().Configure(this, 9);
+        SetStepTarget(9, pot.transform);
         foamBubbles.gameObject.SetActive(false);
     }
 
@@ -968,6 +1283,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         sugarContainer = container.AddComponent<QuestGrabbable>();
         sugarContainer.Configure(0.3f);
         container.AddComponent<CaramelCandyQuestTarget>().Configure(this, 3);
+        SetStepTarget(3, container.transform);
     }
 
     private void CreateWaterContainer()
@@ -976,10 +1292,10 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
         container.transform.position = new Vector3(10.4f, 1.08f, 3f);
         container.AddComponent<CapsuleCollider>().radius = 0.065f;
         container.GetComponent<CapsuleCollider>().height = 0.29f;
-        container.AddComponent<Rigidbody>().isKinematic = true;
         waterContainer = container.AddComponent<QuestGrabbable>();
         waterContainer.Configure(0.3f);
         container.AddComponent<CaramelCandyQuestTarget>().Configure(this, 4);
+        SetStepTarget(4, container.transform);
 
         GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         body.name = "Water flask glass";
@@ -1030,7 +1346,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
                 streamMaterial = sugarMaterial;
                 remaining = remainingSugar;
                 initialAmount = InitialSugar;
-                rate = 0.09f;
+                rate = 0.24f;
                 break;
             case 4:
                 source = waterContainer;
@@ -1053,10 +1369,11 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
                 return;
         }
 
+        bool isEasyPourStep = currentStep == 3 || currentStep == 4 || currentStep == 8;
         if (source == null
             || !source.IsHeld
             || remaining <= 0f
-            || Vector3.Dot(source.transform.up, Vector3.up) >= 0.45f)
+            || Vector3.Dot(source.transform.up, Vector3.up) >= (isEasyPourStep ? 0.85f : 0.45f))
         {
             ingredientStream.enabled = false;
             return;
@@ -1064,9 +1381,10 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
         Vector3 spout = source.transform.TransformPoint(new Vector3(0f, 0.18f, 0f));
         Vector3 localSpout = pot.InverseTransformPoint(spout);
-        bool overPot = localSpout.y >= 0.08f
-            && localSpout.y <= 0.45f
-            && new Vector2(localSpout.x, localSpout.z).sqrMagnitude <= 0.0256f;
+        bool overPot = isEasyPourStep
+            || (localSpout.y >= 0.08f
+                && localSpout.y <= 0.45f
+                && new Vector2(localSpout.x, localSpout.z).sqrMagnitude <= 0.0256f);
         float poured = Mathf.Min(remaining, Time.deltaTime * rate);
         remaining -= poured;
         SetRemainingIngredientAmount(currentStep, remaining);
@@ -1378,9 +1696,20 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             return;
         }
 
-        instructionLabel.text = currentStep < instructions.Length
-            ? "手順 " + (currentStep + 1) + " / " + instructions.Length + "\n" + instructions[currentStep]
-            : "完成\nカルメ焼きの断面を観察しよう";
+        if (currentStep >= instructions.Length)
+        {
+            instructionLabel.text = "完成\nカルメ焼きの断面を観察しよう";
+        }
+        else if (currentStep == 2)
+        {
+            instructionLabel.text = "手順 3 / " + instructions.Length + "\n"
+                + instructions[currentStep] + "\n材料とお玉は自動で並びます";
+        }
+        else
+        {
+            instructionLabel.text = "手順 " + (currentStep + 1) + " / " + instructions.Length
+                + "\n" + instructions[currentStep];
+        }
     }
 
     private GameObject CreateTargetBox(
@@ -1409,6 +1738,42 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
         stepTargets[stepIndex] = target;
         stepTargetColliders[stepIndex] = target == null ? null : target.GetComponent<Collider>();
+    }
+
+    private void ValidateStepTargets()
+    {
+        for (int step = 0; step < instructions.Length; step++)
+        {
+            Transform target = stepTargets[step];
+            Collider targetCollider = stepTargetColliders[step];
+            if (target == null || targetCollider == null || !targetCollider.enabled)
+            {
+                Debug.LogError(
+                    "Caramel candy step " + (step + 1) + " has no active marker target collider.",
+                    this);
+                continue;
+            }
+
+            if (target.GetComponent<CaramelCandyQuestTarget>() == null)
+            {
+                Debug.LogError(
+                    "Caramel candy step " + (step + 1) + " has no interaction target.",
+                    this);
+            }
+
+            bool requiresGrabbable = step == 0
+                || step == 1
+                || step == 3
+                || step == 4
+                || step == 8
+                || step == 9;
+            if (requiresGrabbable && target.GetComponent<QuestGrabbable>() == null)
+            {
+                Debug.LogError(
+                    "Caramel candy step " + (step + 1) + " has no grabbable item.",
+                    this);
+            }
+        }
     }
 
     private void CreateStepMarker()
@@ -1446,7 +1811,11 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
 
         if (currentStep >= stepTargets.Length)
         {
-            stepMarker.gameObject.SetActive(false);
+            if (stepMarker.gameObject.activeSelf)
+            {
+                stepMarker.gameObject.SetActive(false);
+            }
+
             return;
         }
 
@@ -1456,11 +1825,19 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             : stepTargetColliders[currentStep];
         if (target == null || targetCollider == null || !target.gameObject.activeInHierarchy)
         {
-            stepMarker.gameObject.SetActive(false);
+            if (stepMarker.gameObject.activeSelf)
+            {
+                stepMarker.gameObject.SetActive(false);
+            }
+
             return;
         }
 
-        stepMarker.gameObject.SetActive(true);
+        if (!stepMarker.gameObject.activeSelf)
+        {
+            stepMarker.gameObject.SetActive(true);
+        }
+
         Bounds bounds = targetCollider.bounds;
         float bob = Mathf.Sin(Time.time * 2.8f) * StepMarkerBobAmount;
         stepMarker.position = new Vector3(
