@@ -11,6 +11,10 @@ public sealed class FireFlickerSettings
     [Min(0f)] public float maximumIntensityMultiplier = 1.25f;
     [Tooltip("ノイズの変化速度です。")]
     [Min(0f)] public float flickerSpeed = 2f;
+    [Tooltip("暖色光の基準色温度です。")]
+    [Range(1000f, 20000f)] public float baseColorTemperature = 1900f;
+    [Tooltip("色温度の揺らぎ幅です。")]
+    [Min(0f)] public float colorTemperatureVariation = 140f;
     [Tooltip("基準位置からのローカル座標ごとの最大移動量です。")]
     public Vector3 movementRange = new Vector3(0.06f, 0.08f, 0.06f);
 }
@@ -46,6 +50,14 @@ public sealed class FireFlicker : MonoBehaviour
                 settings.minimumIntensityMultiplier,
                 settings.maximumIntensityMultiplier,
                 intensityNoise);
+
+        float temperatureNoise = Mathf.PerlinNoise(noiseOffset + 71.3f, noiseTime);
+        fireLight.useColorTemperature = true;
+        fireLight.colorTemperature = Mathf.Clamp(
+            settings.baseColorTemperature
+                + (temperatureNoise * 2f - 1f) * settings.colorTemperatureVariation,
+            1000f,
+            20000f);
 
         Vector3 movement = settings.movementRange;
         transform.localPosition = initialLocalPosition + new Vector3(
@@ -84,6 +96,9 @@ public sealed class FireFlicker : MonoBehaviour
         settings.maximumIntensityMultiplier =
             Mathf.Max(settings.maximumIntensityMultiplier, settings.minimumIntensityMultiplier);
         settings.flickerSpeed = Mathf.Max(settings.flickerSpeed, 0f);
+        settings.baseColorTemperature =
+            Mathf.Clamp(settings.baseColorTemperature, 1000f, 20000f);
+        settings.colorTemperatureVariation = Mathf.Max(settings.colorTemperatureVariation, 0f);
         settings.movementRange = new Vector3(
             Mathf.Max(settings.movementRange.x, 0f),
             Mathf.Max(settings.movementRange.y, 0f),

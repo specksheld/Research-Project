@@ -36,7 +36,6 @@ public sealed class ScienceLabBuilder : MonoBehaviour
         Material chalk = CreateMaterial("Chalk", new Color(0.91f, 0.9f, 0.79f));
         Material cabinet = CreateMaterial("Storage cabinet", new Color(0.68f, 0.7f, 0.66f));
         Material burner = CreateMaterial("Bunsen burner", new Color(0.24f, 0.28f, 0.3f), 0.4f);
-        Material flame = CreateMaterial("Burner flame", new Color(0.24f, 0.72f, 0.86f), 0.2f);
         Material bottle = CreateMaterial("Glassware", new Color(0.53f, 0.76f, 0.67f), 0.15f);
         Material chair = CreateMaterial("School chair", new Color(0.2f, 0.34f, 0.3f), 0.15f);
         Material corridorFloor = CreateMaterial("Corridor tile", new Color(0.62f, 0.66f, 0.65f));
@@ -67,7 +66,7 @@ public sealed class ScienceLabBuilder : MonoBehaviour
         {
             foreach (float x in deskX)
             {
-                CreateLabBench(room, x, z, wood, metal, basin, dark, burner, flame, bottle);
+                CreateLabBench(room, x, z, wood, metal, basin, dark, burner, bottle);
                 CreateChair(room, chair, x - 0.68f, z - 1.18f);
                 CreateChair(room, chair, x + 0.68f, z - 1.18f);
             }
@@ -170,7 +169,7 @@ public sealed class ScienceLabBuilder : MonoBehaviour
         }
     }
 
-    private void CreateLabBench(Transform room, float x, float z, Material wood, Material metal, Material enamel, Material interior, Material burner, Material flame, Material glassware)
+    private void CreateLabBench(Transform room, float x, float z, Material wood, Material metal, Material enamel, Material interior, Material burner, Material glassware)
     {
         CreateCube(room, "Student lab bench top", new Vector3(x, 0.92f, z), new Vector3(2.8f, 0.14f, 1.25f), wood);
         for (int sideX = -1; sideX <= 1; sideX += 2)
@@ -193,7 +192,11 @@ public sealed class ScienceLabBuilder : MonoBehaviour
         float burnerZ = z + 0.18f;
         CreateCylinder(room, "Bunsen burner base", new Vector3(burnerX, 1.02f, burnerZ), new Vector3(0.19f, 0.045f, 0.19f), burner, Vector3.zero);
         CreateCylinder(room, "Bunsen burner barrel", new Vector3(burnerX, 1.16f, burnerZ), new Vector3(0.055f, 0.25f, 0.055f), burner, Vector3.zero);
-        CreateCylinder(room, "Bunsen burner flame", new Vector3(burnerX, 1.34f, burnerZ), new Vector3(0.045f, 0.1f, 0.045f), flame, Vector3.zero);
+        GameObject flame = new GameObject("Bunsen burner flame");
+        flame.transform.SetParent(room, false);
+        flame.transform.position = new Vector3(burnerX, 1.41f, burnerZ);
+        flame.AddComponent<FlameParticleEffect>()
+            .ConfigureShader(Shader.Find("Particles/Standard Unlit"));
         CreateCylinder(room, "Laboratory beaker", new Vector3(x - 1.05f, 1.13f, z + 0.25f), new Vector3(0.12f, 0.2f, 0.12f), glassware, Vector3.zero);
     }
 

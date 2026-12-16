@@ -747,7 +747,7 @@ public sealed class CaramelCandyTutorial : MonoBehaviour
             fireLightObject.transform.localPosition = new Vector3(0f, 0.42f, 0f);
             Light fireLight = fireLightObject.AddComponent<Light>();
             fireLight.type = LightType.Point;
-            fireLight.color = new Color32(255, 105, 28, 255);
+            fireLight.color = Color.white;
             fireLight.intensity = fireFlickerSettings.baseIntensity;
             fireLight.range = 3.5f;
             fireLight.shadows = LightShadows.None;
