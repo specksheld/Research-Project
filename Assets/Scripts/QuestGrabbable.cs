@@ -47,6 +47,11 @@ public sealed class QuestGrabbable : MonoBehaviour
 
     public void Configure(float objectMass)
     {
+        if (body == null)
+        {
+            body = GetComponent<Rigidbody>();
+        }
+
         body.mass = Mathf.Max(objectMass, 0.01f);
     }
 

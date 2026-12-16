@@ -14,6 +14,7 @@ public static class GlasswarePrefabBuilder
     private static Material glassMaterial;
     private static Material ceramicMaterial;
     private static Material scaleMaterial;
+    private static Material liquidMaterial;
 
     private struct ProfilePoint
     {
@@ -69,6 +70,7 @@ public static class GlasswarePrefabBuilder
             "CrucibleCeramic", new Color32(226, 222, 205, 255), false);
         scaleMaterial = GetOrCreateMaterial(
             "GlasswareScale", new Color32(49, 64, 63, 255), false);
+        liquidMaterial = GetOrCreateLiquidMaterial();
     }
 
     private static void BuildBeaker()
@@ -90,7 +92,12 @@ public static class GlasswarePrefabBuilder
             new Vector3(0f, 0.087f, -0.04f),
             new Vector3(0.014f, 0.004f, 0.014f),
             glassMaterial);
-        SavePrefab(beaker, "Beaker", Vector3.zero, new Vector3(0.09f, 0.095f, 0.09f));
+        AddLiquidContents(beaker, 0.0358f, 0.01f, 0.078f, 0.65f, 0.25f);
+        SavePrefab(
+            beaker,
+            "Beaker",
+            new Vector3(0f, 0.0475f, 0f),
+            new Vector3(0.09f, 0.095f, 0.09f));
     }
 
     private static void BuildRoundBottomFlask()
@@ -123,7 +130,12 @@ public static class GlasswarePrefabBuilder
         };
 
         AddLathedPart(testTube, "Test tube glass", "TestTubeMesh", profile, glassMaterial);
-        SavePrefab(testTube, "TestTube", Vector3.zero, new Vector3(0.016f, 0.08f, 0.016f));
+        AddLiquidContents(testTube, 0.0048f, 0.01f, 0.07f, 0.55f, 0.05f);
+        SavePrefab(
+            testTube,
+            "TestTube",
+            new Vector3(0f, 0.04f, 0f),
+            new Vector3(0.016f, 0.08f, 0.016f));
     }
 
     private static void BuildGlassRod()
@@ -174,7 +186,12 @@ public static class GlasswarePrefabBuilder
 
         AddLathedPart(cylinder, "Graduated cylinder glass", "GraduatedCylinderMesh", profile, glassMaterial);
         AddGraduationMarks(cylinder.transform, 0.0085f, 0.018f, 0.09f, 10, 0.0048f);
-        SavePrefab(cylinder, "GraduatedCylinder", Vector3.zero, new Vector3(0.052f, 0.124f, 0.052f));
+        AddLiquidContents(cylinder, 0.006f, 0.01f, 0.115f, 0.65f, 0.2f);
+        SavePrefab(
+            cylinder,
+            "GraduatedCylinder",
+            new Vector3(0f, 0.062f, 0f),
+            new Vector3(0.052f, 0.124f, 0.052f));
     }
 
     private static void BuildFunnel()
@@ -334,6 +351,23 @@ public static class GlasswarePrefabBuilder
         Object.DestroyImmediate(root);
     }
 
+    private static void AddLiquidContents(
+        GameObject vessel,
+        float innerRadius,
+        float bottomHeight,
+        float rimHeight,
+        float fillFraction,
+        float mass)
+    {
+        vessel.AddComponent<QuestGrabbable>().Configure(mass);
+        vessel.AddComponent<LiquidContents>().Configure(
+            innerRadius,
+            bottomHeight,
+            rimHeight,
+            fillFraction,
+            liquidMaterial);
+    }
+
     private static GameObject CreateRoot(string objectName)
     {
         return new GameObject(objectName);
@@ -378,6 +412,35 @@ public static class GlasswarePrefabBuilder
             material.DisableKeyword("_ALPHABLEND_ON");
         }
 
+        EditorUtility.SetDirty(material);
+        return material;
+    }
+
+    private static Material GetOrCreateLiquidMaterial()
+    {
+        const string materialPath = MaterialFolder + "/LaboratoryLiquidBlue.mat";
+        Material material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+        Shader liquidShader = Shader.Find("ResearchProject/LiquidRefraction");
+        if (liquidShader == null)
+        {
+            throw new System.InvalidOperationException(
+                "The ResearchProject/LiquidRefraction shader is unavailable.");
+        }
+
+        if (material == null)
+        {
+            material = new Material(liquidShader);
+            material.name = "LaboratoryLiquidBlue";
+            AssetDatabase.CreateAsset(material, materialPath);
+        }
+
+        material.shader = liquidShader;
+        material.SetColor("_Color", new Color32(65, 150, 178, 205));
+        material.SetFloat("_IOR", 1.33f);
+        material.SetFloat("_Thickness", 0.07f);
+        material.SetFloat("_RefractionStrength", 0.8f);
+        material.SetFloat("_Smoothness", 0.92f);
+        material.renderQueue = (int)RenderQueue.Transparent + 1;
         EditorUtility.SetDirty(material);
         return material;
     }
