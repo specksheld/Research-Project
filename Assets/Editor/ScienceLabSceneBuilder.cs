@@ -434,6 +434,7 @@ public static class ScienceLabSceneBuilder
 
         BuildLabBench(contents, "Left Chemistry Bench", -4.25f, 1f, true);
         BuildLabBench(contents, "Right Instrument Bench", 4.25f, 1f, false);
+        BuildBunsenBurner(contents, -4.25f, 0.7f);
         BuildStool(contents, -2.8f, -0.55f);
         BuildStool(contents, -2.8f, 2.6f);
         BuildStool(contents, 2.8f, -0.55f);
@@ -570,6 +571,22 @@ public static class ScienceLabSceneBuilder
                 "Planter foliage", parent, new Vector3(x, 0.76f, plantZ),
                 new Vector3(0.3f, 0.32f, 0.3f), leafMaterial);
         }
+    }
+
+    private static void BuildBunsenBurner(Transform parent, float x, float z)
+    {
+        CreateCylinder(
+            "Bunsen burner base", parent, new Vector3(x, 0.98f, z),
+            new Vector3(0.34f, 0.07f, 0.34f), equipmentMaterial, false);
+        CreateCylinder(
+            "Bunsen burner barrel", parent, new Vector3(x, 1.2f, z),
+            new Vector3(0.09f, 0.2f, 0.09f), steelMaterial, false);
+
+        GameObject flame = new GameObject("Bunsen burner flame");
+        flame.transform.SetParent(parent, false);
+        flame.transform.localPosition = new Vector3(x, 1.41f, z);
+        flame.AddComponent<FlameParticleEffect>()
+            .ConfigureShader(Shader.Find("Particles/Standard Unlit"));
     }
 
     private static void BuildLabBench(Transform parent, string name, float x, float z, bool hasSink)
@@ -743,19 +760,11 @@ public static class ScienceLabSceneBuilder
 
     private static void BuildSafetyStation(Transform parent)
     {
-        GameObject extinguisher = CreateCylinder(
-            "Fire extinguisher", parent, new Vector3(6.6f, 0.45f, -1.6f),
-            new Vector3(0.22f, 0.38f, 0.22f), safetyRedMaterial);
-        Material extinguisherRubberMaterial = GetOrCreateMaterial(
-            "LabExtinguisherRubber", new Color32(20, 20, 20, 255));
-        CreateCylinder(
-            "Extinguisher hose", extinguisher.transform,
-            new Vector3(0.56f, 0.66f, 0f), new Vector3(0.12f, 0.46f, 0.12f),
-            extinguisherRubberMaterial, false);
-        CreateBox(
-            "Extinguisher spray handle", extinguisher.transform,
-            new Vector3(0.45f, 1.03f, 0f), new Vector3(0.82f, 0.09f, 0.18f),
-            extinguisherRubberMaterial, false);
+        FireExtinguisherBuilder.Build(
+            parent,
+            new Vector3(6.6f, 0.45f, -1.6f),
+            safetyRedMaterial,
+            steelMaterial);
     }
 
     private static void BuildChemicalStorage(Transform parent, float x, float z)
